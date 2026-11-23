@@ -35,8 +35,7 @@ class EmployerApplication {
     return name == null || name.isEmpty ? null : name;
   }
 
-  String get applicantLabel =>
-      displayName ?? (applicantId.isEmpty ? '지원자 정보 없음' : applicantId);
+  String get applicantLabel => displayName ?? '지원자 이름 정보 없음';
 }
 
 enum EmployerApplicationDecision { accepted, rejected }
@@ -406,12 +405,15 @@ class _EmployerApplicationsScreenState
     final decisionLabel = decision == EmployerApplicationDecision.accepted
         ? '수락'
         : '거절';
+    final applicantName = application.displayName;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('$decisionLabel 지원서'),
         content: Text(
-          '${application.applicantLabel}님의 "${application.jobTitle}" 지원을 $decisionLabel하시겠습니까?',
+          applicantName == null
+              ? '"${application.jobTitle}" 지원을 $decisionLabel하시겠습니까?'
+              : '$applicantName님의 "${application.jobTitle}" 지원을 $decisionLabel하시겠습니까?',
         ),
         actions: [
           TextButton(
@@ -537,7 +539,7 @@ class _EmployerApplicationCard extends StatelessWidget {
                 ],
                 const SizedBox(height: 12),
                 _ApplicationDetail(
-                  label: application.displayName == null ? '지원자 ID' : '지원자 이름',
+                  label: '지원자 이름',
                   value: application.applicantLabel,
                 ),
                 const SizedBox(height: 8),

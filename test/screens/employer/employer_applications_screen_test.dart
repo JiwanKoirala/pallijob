@@ -44,17 +44,26 @@ void main() {
     expect(find.text('아직 지원서가 없습니다'), findsOneWidget);
   });
 
-  testWidgets('shows job title, applicant ID, status, and date', (
+  testWidgets('shows job title, anonymous applicant fallback, status, and date', (
     tester,
   ) async {
     await _pumpApplications(tester, [employerApplication]);
 
     expect(find.text('Cafe Assistant'), findsOneWidget);
-    expect(find.text('지원자 ID'), findsOneWidget);
-    expect(find.text('student-1'), findsOneWidget);
+    expect(find.text('지원자 이름'), findsOneWidget);
+    expect(find.text('지원자 ID'), findsNothing);
+    expect(find.text('지원자 이름 정보 없음'), findsOneWidget);
+    expect(find.text('student-1'), findsNothing);
     expect(find.text('검토 중'), findsOneWidget);
     expect(find.textContaining('2026년 11월 1일'), findsOneWidget);
     expect(find.text('Chat'), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('accept-application-job-1_student-1')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('"Cafe Assistant" 지원을 수락하시겠습니까?'), findsOneWidget);
+    expect(find.textContaining('student-1'), findsNothing);
   });
 
   testWidgets('shows the applicant name on the card and in confirmation', (
@@ -332,7 +341,8 @@ void main() {
       find.text('이 채용 공고는 더 이상 이용할 수 없습니다.'),
       findsOneWidget,
     );
-    expect(find.text('student-1'), findsOneWidget);
+    expect(find.text('지원자 이름 정보 없음'), findsOneWidget);
+    expect(find.text('student-1'), findsNothing);
     expect(find.text('검토 중'), findsOneWidget);
     expect(find.text('날짜 정보 없음'), findsOneWidget);
   });
