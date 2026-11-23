@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/screens/student/interview_practice_data.dart';
+import 'package:pallijob/screens/student/korean_pronunciation_service.dart';
 import 'package:pallijob/screens/student/student_interview_prep_screen.dart';
 
 void main() {
@@ -109,6 +112,94 @@ void main() {
     },
   );
 
+  testWidgets(
+    'plays Korean prompts and revealed answers, and stops on navigation',
+    (tester) async {
+      final speech = _FakePronunciation();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StudentInterviewPrepScreen(pronunciationService: speech),
+        ),
+      );
+      await _tapInList(tester, find.text('Dishwashing'));
+      final question = interviewQuestions.firstWhere(
+        (question) => question.category == InterviewCategory.dishwashing,
+      );
+
+      expect(find.text('Listen to Answer'), findsNothing);
+      await _tapInList(tester, find.text('Listen to Question'));
+      expect(speech.spoken, [question.korean]);
+      expect(find.text('Stop Audio'), findsOneWidget);
+
+      await _tapInList(tester, find.text('Show Answer'));
+      final placeholderHint = find.text(
+        'Audio is unavailable for answers with placeholders.',
+      );
+      await tester.scrollUntilVisible(placeholderHint, 100);
+      await tester.pumpAndSettle();
+      expect(placeholderHint.hitTestable(), findsOneWidget);
+      expect(find.text('Listen to Alternative Answer'), findsNothing);
+      await _tapInList(tester, find.text('Listen to Answer'), delta: -100);
+      expect(speech.spoken, [question.korean, question.answerKorean]);
+      expect(speech.spoken, isNot(contains(question.english)));
+      expect(speech.spoken, isNot(contains(question.answerEnglish)));
+
+      await _tapInList(tester, find.text('Stop Audio'));
+      expect(speech.stopCount, 1);
+      expect(find.text('Listen to Answer'), findsOneWidget);
+      await _tapInList(tester, find.text('Listen to Answer'));
+      await _tapInList(tester, find.text('Next'));
+      expect(speech.stopCount, 2);
+      expect(find.text('Listen to Question'), findsOneWidget);
+      expect(find.text('Listen to Answer'), findsNothing);
+
+      await _tapInList(tester, find.text('Listen to Question'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(speech.stopCount, 3);
+      expect(find.byType(StudentInterviewPrepScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('hides answer audio for unresolved placeholders', (tester) async {
+    final speech = _FakePronunciation();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentInterviewPrepScreen(pronunciationService: speech),
+      ),
+    );
+    await _tapInList(tester, find.text('General Interview Questions'));
+    await _tapInList(tester, find.text('Show Answer'));
+
+    expect(find.text('Listen to Answer'), findsNothing);
+    expect(
+      find.text('Audio is unavailable for answers with placeholders.'),
+      findsOneWidget,
+    );
+    expect(speech.spoken, isEmpty);
+  });
+
+  testWidgets('missing device voice shows friendly feedback and allows retry', (
+    tester,
+  ) async {
+    final speech = _FakePronunciation(voiceAvailable: false);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentInterviewPrepScreen(pronunciationService: speech),
+      ),
+    );
+    await _tapInList(tester, find.text('General Interview Questions'));
+    await _tapInList(tester, find.text('Listen to Question'));
+
+    expect(
+      find.textContaining('Install a Korean text-to-speech voice'),
+      findsOneWidget,
+    );
+    expect(find.text('Listen to Question'), findsOneWidget);
+    expect(find.text('Stop Audio'), findsNothing);
+  });
+
   testWidgets('empty and invalid categories show recoverable messages', (
     tester,
   ) async {
@@ -190,4 +281,29 @@ Future<void> _tapInList(
   await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
+}
+
+class _FakePronunciation implements KoreanPronunciationService {
+  _FakePronunciation({this.voiceAvailable = true});
+
+  final bool voiceAvailable;
+  final spoken = <String>[];
+  int stopCount = 0;
+  Completer<void>? _playback;
+
+  @override
+  Future<void> play(String koreanText) {
+    if (!voiceAvailable) return Future.error(const KoreanVoiceUnavailable());
+    _playback?.complete();
+    spoken.add(koreanText);
+    _playback = Completer<void>();
+    return _playback!.future;
+  }
+
+  @override
+  Future<void> stop() async {
+    stopCount++;
+    _playback?.complete();
+    _playback = null;
+  }
 }
