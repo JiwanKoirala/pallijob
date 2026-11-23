@@ -3,6 +3,25 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function matchesJobInstanceIfRecorded(application, job) {
+      return !('jobCreatedAt' in application)
+        || (application.jobCreatedAt is timestamp
+          && application.jobCreatedAt == job.createdAt);
+    }
+
+    function jobInstanceMatchesAfterWrite(application, jobPath) {
+      // Legacy applications still use the existing pre-write ownership checks.
+      // For snapshots, a job visible before a batch may be deleted by that batch.
+      return !('jobCreatedAt' in application)
+        || (existsAfter(jobPath)
+          && matchesJobInstanceIfRecorded(application, getAfter(jobPath).data));
+    }
+
+    function jobInstanceMatchesBeforeAndAfterWrite(application, jobPath) {
+      return matchesJobInstanceIfRecorded(application, get(jobPath).data)
+        && jobInstanceMatchesAfterWrite(application, jobPath);
+    }
+
     match /users/{userId} {
 
       // Users can read only their own profile.
@@ -76,6 +95,7 @@ service cloud.firestore {
             && getAfter(applicationPath).data.employerId == userId
             && exists(jobPath)
             && get(jobPath).data.employerId == userId
+            && jobInstanceMatchesBeforeAndAfterWrite(getAfter(applicationPath).data, jobPath)
             && request.resource.data.jobTitle == get(jobPath).data.title;
         }
 
@@ -98,6 +118,7 @@ service cloud.firestore {
             && getAfter(applicationPath).data.statusUpdatedAt == request.time
             && get(applicationPath).data.studentId == userId
             && get(jobPath).data.employerId == request.auth.uid
+            && jobInstanceMatchesBeforeAndAfterWrite(get(applicationPath).data, jobPath)
             && request.resource.data.jobTitle == get(jobPath).data.title;
         }
 
@@ -111,6 +132,7 @@ service cloud.firestore {
             && notificationId == request.resource.data.applicationId + '__' + request.resource.data.messageId
             && exists(applicationPath)
             && exists(jobPath)
+            && jobInstanceMatchesBeforeAndAfterWrite(get(applicationPath).data, jobPath)
             && existsAfter(messagePath)
             && !exists(messagePath)
             && getAfter(messagePath).data.senderId == request.auth.uid
@@ -181,6 +203,21 @@ service cloud.firestore {
           ];
       }
 
+      function validHourlyWageIfProvided(data) {
+        return !('hourlyWage' in data)
+          || (data.hourlyWage is int
+            && data.hourlyWage >= 1
+            && data.hourlyWage <= 1000000);
+      }
+
+      function validVisaRequirementsIfProvided(data) {
+        return !('visaRequirements' in data)
+          || (data.visaRequirements is list
+            && data.visaRequirements.size() <= 2
+            && data.visaRequirements.hasOnly(['D-2', 'D-4'])
+            && data.visaRequirements.toSet().size() == data.visaRequirements.size());
+      }
+
       // Students and employers with a valid profile can view job listings.
       allow read: if request.auth != null
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
@@ -208,10 +245,14 @@ service cloud.firestore {
           'employerId',
           'createdAt',
           'workType',
-          'schedule'
+          'schedule',
+          'hourlyWage',
+          'visaRequirements'
         ])
         && validWorkTypeIfProvided(request.resource.data)
         && validScheduleIfProvided(request.resource.data)
+        && validHourlyWageIfProvided(request.resource.data)
+        && validVisaRequirementsIfProvided(request.resource.data)
         && request.resource.data.employerId ==
            request.auth.uid
         && request.resource.data.createdAt ==
@@ -238,10 +279,14 @@ service cloud.firestore {
           'location',
           'requirements',
           'workType',
-          'schedule'
+          'schedule',
+          'hourlyWage',
+          'visaRequirements'
         ])
         && validWorkTypeIfProvided(request.resource.data)
         && validScheduleIfProvided(request.resource.data)
+        && validHourlyWageIfProvided(request.resource.data)
+        && validVisaRequirementsIfProvided(request.resource.data)
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
         && request.resource.data.description is string
@@ -286,11 +331,11 @@ service cloud.firestore {
           );
       }
 
-      function isEmployerByApplicationField() {
+      function isVerifiedApplicationEmployer() {
         return request.auth != null
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
           && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
-          && resource.data.employerId == request.auth.uid;
+          && resource.data.verifiedEmployerId == request.auth.uid;
       }
 
       function isEmployerForApplication() {
@@ -305,24 +350,14 @@ service cloud.firestore {
               get(/databases/$(database)/documents/jobs/$(resource.data.jobId)).data.employerId);
       }
 
-      function isEmployerForApplicationJob() {
-        return request.auth != null
-          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
-          && resource.data.jobId is string
-          && exists(/databases/$(database)/documents/jobs/$(resource.data.jobId))
-          && get(/databases/$(database)/documents/jobs/$(resource.data.jobId)).data.employerId == request.auth.uid;
-      }
-
-      // Students can read only their own documents; employers only their jobs' applications.
+      // Student history and verified employer history are independent of the live job.
       allow get: if request.auth != null
         && (
           (resource == null
             && applicationId.matches('.*_' + request.auth.uid + '$'))
           || (resource != null
           && resource.data.studentId == request.auth.uid)
-          || isEmployerByApplicationField()
-          || isEmployerForApplication()
+          || isVerifiedApplicationEmployer()
         );
 
       // Student and employer queries must constrain the matching ownership field.
@@ -333,8 +368,7 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student'
             && resource.data.studentId == request.auth.uid
           )
-          || isEmployerByApplicationField()
-          || isEmployerForApplicationJob()
+          || isVerifiedApplicationEmployer()
         );
 
       // Each student can create only one pending application per existing job.
@@ -345,6 +379,7 @@ service cloud.firestore {
           'jobId',
           'studentId',
           'employerId',
+          'verifiedEmployerId',
           'status',
           'dateApplied'
         ])
@@ -355,7 +390,8 @@ service cloud.firestore {
           'status',
           'dateApplied',
           'applicantName',
-          'verifiedEmployerId'
+          'verifiedEmployerId',
+          'jobCreatedAt'
         ])
         && validApplicantNameIfProvided()
         && request.resource.data.jobId is string
@@ -365,10 +401,14 @@ service cloud.firestore {
         && request.resource.data.employerId is string
         && request.resource.data.employerId ==
            get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.employerId
-        // The existing employerId check above binds this optional snapshot to the job owner.
-        && (!('verifiedEmployerId' in request.resource.data)
-          || (request.resource.data.verifiedEmployerId == request.resource.data.employerId
-            && request.resource.data.employerId.size() > 0))
+        // Bind the required inbox owner to the job owner verified above.
+        && request.resource.data.verifiedEmployerId is string
+        && request.resource.data.verifiedEmployerId.size() > 0
+        && request.resource.data.verifiedEmployerId == request.resource.data.employerId
+        && jobInstanceMatchesBeforeAndAfterWrite(
+          request.resource.data,
+          /databases/$(database)/documents/jobs/$(request.resource.data.jobId)
+        )
         && request.resource.data.status == 'pending'
         && request.resource.data.dateApplied == request.time
         && applicationId == request.resource.data.jobId + '_' + request.auth.uid
@@ -383,6 +423,10 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
         && isEmployerForApplication()
+        && jobInstanceMatchesBeforeAndAfterWrite(
+          resource.data,
+          /databases/$(database)/documents/jobs/$(resource.data.jobId)
+        )
         && resource.data.jobId is string
         && resource.data.status == 'pending'
         && request.resource.data.status in ['accepted', 'rejected']
@@ -440,6 +484,10 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/applications/$(applicationId)).data.studentId is string
           && get(/databases/$(database)/documents/applications/$(applicationId)).data.studentId.size() > 0
           && exists(/databases/$(database)/documents/jobs/$(get(/databases/$(database)/documents/applications/$(applicationId)).data.jobId))
+          && matchesJobInstanceIfRecorded(
+            get(/databases/$(database)/documents/applications/$(applicationId)).data,
+            get(/databases/$(database)/documents/jobs/$(get(/databases/$(database)/documents/applications/$(applicationId)).data.jobId)).data
+          )
           && get(/databases/$(database)/documents/jobs/$(get(/databases/$(database)/documents/applications/$(applicationId)).data.jobId)).data.employerId is string
           && get(/databases/$(database)/documents/jobs/$(get(/databases/$(database)/documents/applications/$(applicationId)).data.jobId)).data.employerId.size() > 0
           && get(/databases/$(database)/documents/applications/$(applicationId)).data.studentId !=
@@ -468,6 +516,10 @@ service cloud.firestore {
       allow get, list: if isChatParticipant();
 
       allow create: if isChatParticipant()
+        && jobInstanceMatchesAfterWrite(
+          get(/databases/$(database)/documents/applications/$(applicationId)).data,
+          /databases/$(database)/documents/jobs/$(get(/databases/$(database)/documents/applications/$(applicationId)).data.jobId)
+        )
         && request.resource.data.keys().hasAll([
           'senderId',
           'receiverId',

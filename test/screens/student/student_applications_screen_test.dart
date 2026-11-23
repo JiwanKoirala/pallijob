@@ -191,12 +191,12 @@ void main() {
     );
   });
 
-  testWidgets('dashboard My Applications card opens the screen', (
+  testWidgets('dashboard Applications destination opens the screen', (
     tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: StudentDashboardScreen()));
 
-    await tester.tap(find.text('My Applications'));
+    await tester.tap(find.byTooltip('My Applications'));
     await tester.pumpAndSettle();
 
     expect(find.text('My Applications'), findsOneWidget);

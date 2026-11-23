@@ -28,6 +28,7 @@ const rules = fs.readFileSync(
 );
 const emulator = process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080';
 const [host, rawPort] = emulator.split(':');
+const jobACreatedAt = new Date('2026-10-01T00:00:00Z');
 const environment = await initializeTestEnvironment({
   projectId: 'demo-pallijob-rules',
   firestore: {
@@ -54,6 +55,7 @@ try {
       setDoc(doc(db, 'jobs/job-a'), {
         employerId: 'employer-a',
         title: 'Employer A job',
+        createdAt: jobACreatedAt,
       }),
       setDoc(doc(db, 'jobs/job-b'), {
         employerId: 'employer-b',
@@ -63,6 +65,7 @@ try {
         jobId: 'job-a',
         studentId: 'student-a',
         employerId: 'employer-a',
+        verifiedEmployerId: 'employer-a',
         status: 'pending',
         dateApplied: new Date('2026-11-01T00:00:00Z'),
       }),
@@ -77,6 +80,7 @@ try {
         jobId: 'job-b',
         studentId: 'student-b',
         employerId: 'employer-b',
+        verifiedEmployerId: 'employer-b',
         status: 'pending',
         dateApplied: new Date(),
       }),
@@ -202,59 +206,89 @@ try {
     }),
   );
 
-  const employerAApplications = await assertSucceeds(
-    getDocs(
-      query(
-        collection(employerA, 'applications'),
-        where('jobId', '==', 'job-a'),
-      ),
-    ),
-  );
-  assert.equal(employerAApplications.size, 3);
-  assert.deepEqual(
-    employerAApplications.docs.map((application) => application.id).sort(),
-    [
-      'job-a_student-a',
-      'job-a_student-b',
-      'legacy-job-a_student-b',
-    ],
-  );
+  const postingTermsJob = doc(employerA, 'jobs/posting-terms');
+  const postingTermsBase = {
+    title: 'Posting terms',
+    description: 'Example job.',
+    location: 'Seoul',
+    requirements: 'Experience preferred.',
+    employerId: 'employer-a',
+    createdAt: serverTimestamp(),
+  };
+  for (const fields of [
+    { hourlyWage: 0 },
+    { hourlyWage: -1 },
+    { hourlyWage: 12000.5 },
+    { hourlyWage: 1000001 },
+    { hourlyWage: '12000' },
+    { hourlyWage: null },
+    { visaRequirements: 'D-2' },
+    { visaRequirements: ['D-2', 4] },
+    { visaRequirements: ['D-9'] },
+    { visaRequirements: ['D-2', 'D-2'] },
+    { visaRequirements: ['D-2', 'D-4', 'D-2'] },
+    { visaRequirements: null },
+  ]) {
+    await assertFails(setDoc(postingTermsJob, { ...postingTermsBase, ...fields }));
+    await assertFails(updateDoc(legacyJobWrite, fields));
+  }
+  await assertSucceeds(setDoc(postingTermsJob, {
+    ...postingTermsBase,
+    hourlyWage: 12000,
+    visaRequirements: ['D-2', 'D-4'],
+  }));
+  const studentPostingTermsJob = doc(studentA, 'jobs/posting-terms');
+  const publishedTerms = (await assertSucceeds(getDoc(studentPostingTermsJob))).data();
+  assert.equal(publishedTerms.hourlyWage, 12000);
+  assert.deepEqual(publishedTerms.visaRequirements, ['D-2', 'D-4']);
+  await assertFails(updateDoc(studentPostingTermsJob, { hourlyWage: 1 }));
+  await assertFails(updateDoc(doc(employerB, 'jobs/posting-terms'), {
+    visaRequirements: ['D-4'],
+  }));
+  await assertSucceeds(updateDoc(postingTermsJob, {
+    hourlyWage: 1000000,
+    visaRequirements: ['D-4'],
+  }));
+  await assertSucceeds(updateDoc(postingTermsJob, { hourlyWage: 1 }));
+  await assertSucceeds(updateDoc(postingTermsJob, {
+    hourlyWage: deleteField(),
+    visaRequirements: deleteField(),
+  }));
+  const clearedTerms = (await assertSucceeds(getDoc(studentPostingTermsJob))).data();
+  assert.equal('hourlyWage' in clearedTerms, false);
+  assert.equal('visaRequirements' in clearedTerms, false);
+  assert.equal(clearedTerms.createdAt.isEqual(publishedTerms.createdAt), true);
+  await assertSucceeds(updateDoc(legacyJobWrite, { hourlyWage: 12000 }));
 
-  const employerBApplications = await assertSucceeds(
-    getDocs(
-      query(
-        collection(employerB, 'applications'),
-        where('jobId', '==', 'job-b'),
-      ),
-    ),
-  );
-  assert.equal(employerBApplications.size, 2);
-  assert.deepEqual(
-    employerBApplications.docs.map((application) => application.id).sort(),
-    ['job-b_student-b', 'job-b_student-mismatch'],
-  );
-  await assertFails(
-    getDocs(
-      query(
-        collection(employerB, 'applications'),
-        where('jobId', '==', 'job-a'),
-      ),
-    ),
-  );
-  const employerAStoredOwnerApplications = await assertSucceeds(
-    getDocs(
-      query(
-        collection(employerA, 'applications'),
-        where('employerId', '==', 'employer-a'),
-      ),
-    ),
-  );
-  assert.equal(employerAStoredOwnerApplications.size, 4);
-  await assertSucceeds(
-    getDoc(doc(employerA, 'applications/deleted-job_student-a')),
-  );
-  await assertFails(getDocs(collection(employerA, 'applications')));
+  function employerApplications(db, employerId) {
+    return getDocs(query(
+      collection(db, 'applications'),
+      where('verifiedEmployerId', '==', employerId),
+    ));
+  }
+
+  const employerAApplications = await assertSucceeds(employerApplications(employerA, 'employer-a'));
+  assert.deepEqual(employerAApplications.docs.map((application) => application.id), [
+    'job-a_student-a',
+  ]);
+  const employerBApplications = await assertSucceeds(employerApplications(employerB, 'employer-b'));
+  assert.deepEqual(employerBApplications.docs.map((application) => application.id), [
+    'job-b_student-b',
+  ]);
+
+  await assertSucceeds(getDoc(doc(employerA, 'applications/job-a_student-a')));
   await assertFails(getDoc(doc(employerB, 'applications/job-a_student-a')));
+  await assertFails(employerApplications(employerB, 'employer-a'));
+  await assertFails(employerApplications(studentA, 'employer-a'));
+  await assertFails(employerApplications(signedOut, 'employer-a'));
+  for (const id of ['job-a_student-b', 'legacy-job-a_student-b', 'deleted-job_student-a', 'job-b_student-mismatch']) {
+    await assertFails(getDoc(doc(employerA, 'applications', id)));
+  }
+  await assertFails(getDoc(doc(employerB, 'applications/job-b_student-mismatch')));
+  for (const [field, value] of [['jobId', 'job-a'], ['employerId', 'employer-a']]) {
+    await assertFails(getDocs(query(collection(employerA, 'applications'), where(field, '==', value))));
+  }
+  await assertFails(getDocs(collection(employerA, 'applications')));
 
   const studentAApplications = await assertSucceeds(
     getDocs(
@@ -637,38 +671,66 @@ try {
   );
   await assertSucceeds(legacyDecisionBatch.commit());
 
-  const newApplication = doc(studentNew, 'applications/job-a_student-new');
-  await assertSucceeds(setDoc(newApplication, {
+  const newApplicationId = 'job-a_student-new';
+  const newApplication = doc(studentNew, 'applications', newApplicationId);
+  const notificationId = 'new-application__' + newApplicationId;
+  const notification = doc(studentNew, 'users', 'employer-a', 'notifications', notificationId);
+  const employerNotification = doc(employerA, notification.path);
+  const legacyPayload = {
     jobId: 'job-a',
     studentId: 'student-new',
     employerId: 'employer-a',
     status: 'pending',
     dateApplied: serverTimestamp(),
-  }));
-  const olderClientApplication = doc(employerA, 'applications/job-a_student-new');
-  assert.equal(
-    (await assertSucceeds(getDoc(olderClientApplication))).data().verifiedEmployerId,
-    undefined,
-  );
-  await assertFails(updateDoc(olderClientApplication, {
+  };
+  const notificationData = {
+    type: 'new_application',
+    applicationId: newApplicationId,
+    jobTitle: 'Employer A job',
+    createdAt: serverTimestamp(),
+    readAt: null,
+  };
+
+  await assertFails(setDoc(newApplication, legacyPayload));
+  for (const fields of [{}, { verifiedEmployerId: 'employer-b' }]) {
+    const invalidBatch = writeBatch(studentNew);
+    invalidBatch.set(newApplication, { ...legacyPayload, ...fields });
+    invalidBatch.set(notification, notificationData);
+    await assertFails(invalidBatch.commit());
+    assert.equal((await assertSucceeds(getDoc(newApplication))).exists(), false);
+    assert.equal((await assertSucceeds(getDoc(employerNotification))).exists(), false);
+  }
+  await assertFails(setDoc(notification, notificationData));
+
+  const phaseOneBatch = writeBatch(studentNew);
+  phaseOneBatch.set(newApplication, {
+    ...legacyPayload,
+    verifiedEmployerId: 'employer-a',
+  });
+  phaseOneBatch.set(notification, notificationData);
+  await assertSucceeds(phaseOneBatch.commit());
+  const phaseOneApplication = doc(employerA, newApplication.path);
+  const phaseOneData = (await assertSucceeds(getDoc(phaseOneApplication))).data();
+  assert.equal(phaseOneData.verifiedEmployerId, 'employer-a');
+  assert.equal('jobCreatedAt' in phaseOneData, false);
+  assert.equal((await assertSucceeds(getDoc(employerNotification))).exists(), true);
+  assert.ok((await assertSucceeds(employerApplications(employerA, 'employer-a')))
+    .docs.some((application) => application.id === newApplicationId));
+  await assertFails(getDoc(doc(employerB, newApplication.path)));
+
+  const legacyApplication = doc(employerA, 'applications/job-a_student-b');
+  await assertFails(getDoc(legacyApplication));
+  const legacyStudentHistory = doc(studentB, legacyApplication.path);
+  const legacyApplicationData = (await assertSucceeds(getDoc(legacyStudentHistory))).data();
+  assert.equal('verifiedEmployerId' in legacyApplicationData, false);
+  await assertFails(updateDoc(legacyApplication, {
     status: 'accepted',
     verifiedEmployerId: 'employer-a',
   }));
-  await assertFails(
-    setDoc(
-      doc(
-        studentNew,
-        'users/employer-a/notifications/new-application__job-a_student-new',
-      ),
-      {
-        type: 'new_application',
-        applicationId: 'job-a_student-new',
-        jobTitle: 'Employer A job',
-        createdAt: serverTimestamp(),
-        readAt: null,
-      },
-    ),
-  );
+  await assertFails(updateDoc(legacyApplication, {
+    status: 'accepted',
+    jobCreatedAt: jobACreatedAt,
+  }));
   await assertFails(
     setDoc(
       doc(
@@ -693,6 +755,7 @@ try {
     jobId: 'job-a',
     studentId: 'student-atomic',
     employerId: 'employer-a',
+    verifiedEmployerId: 'employer-a',
     status: 'pending',
     dateApplied: serverTimestamp(),
   };
@@ -707,6 +770,12 @@ try {
     employerId: 'employer-b',
     verifiedEmployerId: 'employer-b',
   }));
+  for (const jobCreatedAt of [null, '2026-10-01', new Date(0), serverTimestamp()]) {
+    await assertFails(setDoc(atomicApplication, {
+      ...atomicApplicationData,
+      jobCreatedAt,
+    }));
+  }
   await assertSucceeds(getDoc(doc(studentAtomic, 'users/student-atomic')));
   await assertFails(getDoc(doc(employerA, 'users/student-atomic')));
   await assertFails(getDocs(collection(employerA, 'users')));
@@ -731,7 +800,7 @@ try {
   newApplicationBatch.set(atomicApplication, {
     ...atomicApplicationData,
     applicantName: '김민지',
-    verifiedEmployerId: 'employer-a',
+    jobCreatedAt: jobACreatedAt,
   });
   newApplicationBatch.set(
     doc(
@@ -751,6 +820,9 @@ try {
   const namedApplicationData = (await assertSucceeds(getDoc(namedApplication))).data();
   assert.equal(namedApplicationData.applicantName, '김민지');
   assert.equal(namedApplicationData.verifiedEmployerId, 'employer-a');
+  assert.equal(namedApplicationData.jobCreatedAt.toMillis(), jobACreatedAt.getTime());
+  assert.ok((await assertSucceeds(employerApplications(employerA, 'employer-a')))
+    .docs.some((application) => application.id === atomicApplication.id));
   await assertFails(getDoc(doc(employerB, 'applications/job-a_student-atomic')));
   await assertFails(updateDoc(atomicApplication, {
     verifiedEmployerId: 'employer-b',
@@ -759,6 +831,12 @@ try {
     await assertFails(updateDoc(namedApplication, {
       status: 'accepted',
       verifiedEmployerId,
+    }));
+  }
+  for (const jobCreatedAt of [new Date(0), deleteField()]) {
+    await assertFails(updateDoc(namedApplication, {
+      status: 'accepted',
+      jobCreatedAt,
     }));
   }
   await assertFails(updateDoc(atomicApplication, { applicantName: '다른 이름' }));
@@ -790,6 +868,7 @@ try {
       jobId: 'job-b',
       studentId: 'student-new',
       employerId: 'employer-a',
+      verifiedEmployerId: 'employer-a',
       status: 'pending',
       dateApplied: serverTimestamp(),
     }),
@@ -798,7 +877,8 @@ try {
     setDoc(doc(studentNew, 'applications/job-a_student-new-2'), {
       jobId: 'job-a',
       studentId: 'student-new',
-      employerId: 'employer-b',
+      employerId: 'employer-a',
+      verifiedEmployerId: 'employer-a',
       status: 'pending',
       dateApplied: serverTimestamp(),
     }),
@@ -823,6 +903,7 @@ try {
       jobId: 'job-a',
       studentId: 'student-new',
       employerId: 'employer-a',
+      verifiedEmployerId: 'employer-a',
       status: 'pending',
       dateApplied: serverTimestamp(),
     }),
@@ -1002,7 +1083,7 @@ try {
   const employerAEvents = await assertSucceeds(
     getDocs(collection(employerA, 'users/employer-a/notifications')),
   );
-  assert.equal(employerAEvents.size, 2);
+  assert.equal(employerAEvents.size, 3);
   await assertFails(
     getDoc(
       doc(
@@ -1083,7 +1164,219 @@ try {
   );
   await assertFails(getDoc(doc(employerB, 'applications/job-a_student-atomic')));
 
-  console.log('PASS Employer A can list only applications owned by Employer A');
+  const reuseJobId = 'typed-job-write';
+  const reuseApplicationId = reuseJobId + '_student-atomic';
+  const reuseTitle = 'Typed listing';
+  const originalCreatedAt = (await assertSucceeds(getDoc(typedJobWrite))).data().createdAt;
+  await assertFails(updateDoc(typedJobWrite, { createdAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(studentAtomic, 'applications', reuseApplicationId), {
+    jobId: reuseJobId,
+    studentId: 'student-atomic',
+    employerId: 'employer-a',
+    verifiedEmployerId: 'employer-a',
+    jobCreatedAt: originalCreatedAt,
+    status: 'pending',
+    dateApplied: serverTimestamp(),
+  }));
+
+  await assertSucceeds(updateDoc(typedJobWrite, {
+    hourlyWage: 15000,
+    visaRequirements: ['D-2', 'D-4'],
+  }));
+  assert.equal(
+    (await assertSucceeds(getDoc(typedJobWrite))).data().createdAt.isEqual(originalCreatedAt),
+    true,
+  );
+
+  function writeInstanceMessage(messageId, receiverId) {
+    const batch = writeBatch(studentAtomic);
+    batch.set(doc(studentAtomic, 'applications', reuseApplicationId, 'messages', messageId), {
+      senderId: 'student-atomic',
+      receiverId,
+      content: 'Application message',
+      timestamp: serverTimestamp(),
+    });
+    batch.set(doc(studentAtomic, 'users', receiverId, 'notifications', reuseApplicationId + '__' + messageId), {
+      type: 'new_message',
+      applicationId: reuseApplicationId,
+      jobTitle: reuseTitle,
+      messageId,
+      createdAt: serverTimestamp(),
+      readAt: null,
+    });
+    return batch.commit();
+  }
+
+  function readInstanceMessages(db) {
+    return getDocs(collection(db, 'applications', reuseApplicationId, 'messages'));
+  }
+
+  function instanceDecision(applicationId, { notify, deleteJob = false, employer = employerA }) {
+    const batch = writeBatch(employer);
+    if (deleteJob) batch.delete(doc(employer, 'jobs', reuseJobId));
+    batch.update(doc(employer, 'applications', applicationId), {
+      status: 'accepted',
+      ...(notify ? { statusUpdatedAt: serverTimestamp() } : {}),
+    });
+    if (notify) {
+      const studentId = applicationId.slice(reuseJobId.length + 1);
+      batch.set(doc(employer, 'users', studentId, 'notifications', 'status__accepted__' + applicationId), {
+        type: 'application_accepted',
+        applicationId,
+        jobTitle: reuseTitle,
+        createdAt: serverTimestamp(),
+        readAt: null,
+      });
+    }
+    return batch.commit();
+  }
+
+  function employerInstanceMessage(messageId, { notify, deleteJob = false }) {
+    const batch = writeBatch(employerA);
+    if (deleteJob) batch.delete(typedJobWrite);
+    batch.set(doc(employerA, 'applications', reuseApplicationId, 'messages', messageId), {
+      senderId: 'employer-a',
+      receiverId: 'student-atomic',
+      content: 'Employer message',
+      timestamp: serverTimestamp(),
+    });
+    if (notify) {
+      batch.set(doc(employerA, 'users', 'student-atomic', 'notifications', reuseApplicationId + '__' + messageId), {
+        type: 'new_message',
+        applicationId: reuseApplicationId,
+        jobTitle: reuseTitle,
+        messageId,
+        createdAt: serverTimestamp(),
+        readAt: null,
+      });
+    }
+    return batch.commit();
+  }
+
+  async function assertInactiveInstance(employer, employerId) {
+    await assertFails(instanceDecision(reuseApplicationId, { notify: true, employer }));
+    await assertFails(readInstanceMessages(employer));
+    await assertFails(readInstanceMessages(studentAtomic));
+    await assertFails(writeInstanceMessage('blocked', employerId));
+    assert.equal(
+      (await assertSucceeds(getDoc(doc(studentAtomic, 'users', 'student-atomic', 'notifications', 'status__accepted__' + reuseApplicationId)))).exists(),
+      false,
+    );
+    assert.equal(
+      (await assertSucceeds(getDoc(doc(employer, 'users', employerId, 'notifications', reuseApplicationId + '__blocked')))).exists(),
+      false,
+    );
+  }
+
+  await assertSucceeds(writeInstanceMessage('original', 'employer-a'));
+  assert.equal((await assertSucceeds(readInstanceMessages(employerA))).size, 1);
+  assert.equal((await assertSucceeds(readInstanceMessages(studentAtomic))).size, 1);
+  const snapshotApplication = doc(studentAtomic, 'applications', reuseApplicationId);
+  const snapshotNotifications = collection(studentAtomic, 'users', 'student-atomic', 'notifications');
+  const originalJobData = (await assertSucceeds(getDoc(typedJobWrite))).data();
+  const originalApplicationData = (await assertSucceeds(getDoc(snapshotApplication))).data();
+  const originalMessages = (await assertSucceeds(readInstanceMessages(studentAtomic)))
+    .docs.map((message) => [message.id, message.data()]);
+  const originalNotifications = (await assertSucceeds(getDocs(snapshotNotifications)))
+    .docs.map((notification) => [notification.id, notification.data()]);
+
+  async function assertInstanceBatchLeftDocumentsUnchanged() {
+    assert.deepEqual((await assertSucceeds(getDoc(typedJobWrite))).data(), originalJobData);
+    assert.deepEqual((await assertSucceeds(getDoc(snapshotApplication))).data(), originalApplicationData);
+    assert.deepEqual(
+      (await assertSucceeds(readInstanceMessages(studentAtomic)))
+        .docs.map((message) => [message.id, message.data()]),
+      originalMessages,
+    );
+    assert.deepEqual(
+      (await assertSucceeds(getDocs(snapshotNotifications)))
+        .docs.map((notification) => [notification.id, notification.data()]),
+      originalNotifications,
+    );
+  }
+
+  for (const notify of [false, true]) {
+    await assertFails(instanceDecision(reuseApplicationId, { notify, deleteJob: true }));
+    await assertInstanceBatchLeftDocumentsUnchanged();
+    await assertFails(employerInstanceMessage('delete-job-message', { notify, deleteJob: true }));
+    await assertInstanceBatchLeftDocumentsUnchanged();
+  }
+
+  await assertSucceeds(employerInstanceMessage('valid-employer-message', { notify: true }));
+  assert.equal(
+    (await assertSucceeds(getDoc(doc(snapshotNotifications, reuseApplicationId + '__valid-employer-message')))).data().type,
+    'new_message',
+  );
+
+  const validDecisionId = reuseJobId + '_student-new';
+  const validDecisionApplication = doc(studentNew, 'applications', validDecisionId);
+  await assertSucceeds(setDoc(validDecisionApplication, {
+    jobId: reuseJobId,
+    studentId: 'student-new',
+    employerId: 'employer-a',
+    verifiedEmployerId: 'employer-a',
+    jobCreatedAt: originalCreatedAt,
+    status: 'pending',
+    dateApplied: serverTimestamp(),
+  }));
+  await assertSucceeds(instanceDecision(validDecisionId, { notify: true }));
+  assert.equal((await assertSucceeds(getDoc(validDecisionApplication))).data().status, 'accepted');
+  assert.equal(
+    (await assertSucceeds(getDoc(doc(studentNew, 'users', 'student-new', 'notifications', 'status__accepted__' + validDecisionId)))).data().type,
+    'application_accepted',
+  );
+
+  await assertSucceeds(deleteDoc(typedJobWrite));
+  await assertInactiveInstance(employerA, 'employer-a');
+  const history = doc(employerA, 'applications', reuseApplicationId);
+  async function assertVerifiedHistoryVisibility() {
+    assert.equal((await assertSucceeds(getDoc(history))).data().status, 'pending');
+    const originalEmployerHistory = await assertSucceeds(employerApplications(employerA, 'employer-a'));
+    assert.ok(originalEmployerHistory.docs.some((application) => application.id === reuseApplicationId));
+    await assertFails(getDoc(doc(employerB, 'applications', reuseApplicationId)));
+    const unrelatedEmployerHistory = await assertSucceeds(employerApplications(employerB, 'employer-b'));
+    assert.ok(!unrelatedEmployerHistory.docs.some((application) => application.id === reuseApplicationId));
+    await assertFails(getDocs(query(
+      collection(employerB, 'applications'),
+      where('jobId', '==', reuseJobId),
+    )));
+    await assertFails(employerApplications(employerB, 'employer-a'));
+    assert.equal((await assertSucceeds(getDoc(snapshotApplication))).data().status, 'pending');
+    const studentHistory = await assertSucceeds(getDocs(query(
+      collection(studentAtomic, 'applications'),
+      where('studentId', '==', 'student-atomic'),
+    )));
+    assert.ok(studentHistory.docs.some((application) => application.id === reuseApplicationId));
+  }
+
+  await assertVerifiedHistoryVisibility();
+
+  for (const [employer, employerId] of [[employerA, 'employer-a'], [employerB, 'employer-b']]) {
+    const replacement = doc(employer, 'jobs', reuseJobId);
+    await assertFails(setDoc(replacement, {
+      title: reuseTitle,
+      description: 'Replacement listing',
+      location: 'Seoul',
+      requirements: 'Experience preferred.',
+      employerId,
+      createdAt: originalCreatedAt,
+    }));
+    await assertSucceeds(setDoc(replacement, {
+      title: reuseTitle,
+      description: 'Replacement listing',
+      location: 'Seoul',
+      requirements: 'Experience preferred.',
+      employerId,
+      createdAt: serverTimestamp(),
+    }));
+    const replacementCreatedAt = (await assertSucceeds(getDoc(replacement))).data().createdAt;
+    assert.equal(replacementCreatedAt.isEqual(originalCreatedAt), false);
+    await assertInactiveInstance(employer, employerId);
+    await assertVerifiedHistoryVisibility();
+    await assertSucceeds(deleteDoc(replacement));
+  }
+
+  console.log('PASS employer application GET and LIST require verifiedEmployerId and an employer profile');
   console.log('PASS job work types and schedules are optional for legacy writes and validated for authorized employer writes');
   console.log('PASS Employer B cannot read Employer A applications');
   console.log('PASS unrelated students and signed-out users cannot list others’ applications');
@@ -1092,17 +1385,22 @@ try {
   console.log('PASS only the owning Employer can accept or reject a pending application');
   console.log('PASS application ownership and date fields cannot change');
   console.log('PASS final decisions and invalid status transitions are denied');
-  console.log('PASS legacy application, decision, and message writes work without notifications');
+  console.log('PASS verified application creates and legacy decisions and messages work without notifications');
   console.log('PASS updated application, decision, and message events atomically create notifications');
   console.log('PASS notifications cannot be forged, duplicated, stale, misaddressed, or mistimed');
   console.log('PASS users can read only their own notification records');
   console.log('PASS only recipients can mark notifications read and cannot forge events');
-  console.log('PASS legacy applications are listed by authoritative job ownership');
+  console.log('PASS unverified applications are hidden from employer reads and remain visible to their students');
   console.log('PASS only application participants can read and send messages');
   console.log('PASS chat messages enforce participant identity, schema, and immutability');
   console.log('PASS deleted applications and missing jobs deny chat access');
   console.log('PASS legacy applications without employerId use the owning job safely');
-  console.log('PASS optional verifiedEmployerId is bound to the job owner, immutable, and retained after job deletion');
+  console.log('PASS verifiedEmployerId is required on create, bound to the job owner, immutable, and retained after job deletion');
+  console.log('PASS unverified application batches create neither document and a Phase 1 retry reaches the verified employer inbox');
+  console.log('PASS verified employer and student history survives job deletion and replacement without disclosure to unrelated employers');
+  console.log('PASS timestamp snapshots are immutable and prevent replaced or missing jobs from enabling decisions, chat, or notifications');
+  console.log('PASS valid snapshot-backed application decisions and messages create their notifications');
+  console.log('PASS deleting the job in a decision or message batch, with or without notifications, leaves every affected document unchanged');
 } finally {
   await environment.cleanup();
 }

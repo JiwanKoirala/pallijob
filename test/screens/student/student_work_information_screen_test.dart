@@ -9,8 +9,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const MaterialApp(home: StudentDashboardScreen()));
 
-    await tester.ensureVisible(find.text('Work Information & FAQ'));
-    await tester.tap(find.text('Work Information & FAQ'));
+    await tester.tap(find.byTooltip('Work Information & FAQ'));
     await tester.pumpAndSettle();
 
     expect(find.byType(StudentWorkInformationScreen), findsOneWidget);

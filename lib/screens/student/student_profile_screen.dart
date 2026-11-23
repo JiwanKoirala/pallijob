@@ -2,6 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+const _backgroundColor = Color(0xFFF7F9F7);
+const _headingColor = Color(0xFF173B27);
+const _primaryGreen = Color(0xFF247545);
+const _accentBackground = Color(0xFFEAF4ED);
+const _borderColor = Color(0xFFDCE8DF);
+
 class StudentProfile {
   const StudentProfile({
     required this.fullName,
@@ -180,6 +186,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   }
 
   Future<void> _saveProfile() async {
+    if (_isSaving) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
@@ -220,17 +227,19 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
+      backgroundColor: _backgroundColor,
       appBar: AppBar(
+        centerTitle: true,
+        foregroundColor: _headingColor,
         title: const Text(
           'My Profile',
           style: TextStyle(
-            color: Color(0xFF173B27),
+            color: _headingColor,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.5,
           ),
         ),
-        backgroundColor: const Color(0xFFF8FBF8),
+        backgroundColor: _backgroundColor,
         surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(
@@ -258,133 +267,189 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
 
   Widget _buildProfile() {
     final profile = _profile!;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final horizontalPadding = constraints.maxWidth < 360 ? 20.0 : 28.0;
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            horizontalPadding,
-            20,
-            horizontalPadding,
-            32,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Your student details',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            color: const Color(0xFF173B27),
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Review your account information and keep your profile up to date.',
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: const Color(0xFF647369),
-                        height: 1.45,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    _readOnlyCard(
-                      context,
-                      icon: Icons.person_outline_rounded,
-                      label: 'Full name',
-                      value: profile.fullName ?? 'Not provided',
-                    ),
-                    const SizedBox(height: 10),
-                    _readOnlyCard(
-                      context,
-                      icon: Icons.email_outlined,
-                      label: 'Email',
-                      value: profile.email ?? 'Not provided',
-                    ),
-                    const SizedBox(height: 10),
-                    _readOnlyCard(
-                      context,
-                      icon: Icons.verified_user_outlined,
-                      label: 'Account type',
-                      value: 'Student',
-                    ),
-                    const SizedBox(height: 22),
-                    TextFormField(
-                      key: const ValueKey('student-visa-status'),
-                      controller: _visaStatusController,
-                      enabled: !_isSaving,
-                      textCapitalization: TextCapitalization.sentences,
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Visa status is required.'
-                          : null,
-                      onChanged: (_) => _clearSaveError(),
-                      decoration: _inputDecoration(
-                        label: 'Visa status',
-                        hint: 'Enter your current visa status',
-                        icon: Icons.badge_outlined,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const ValueKey('student-languages'),
-                      controller: _languagesController,
-                      enabled: !_isSaving,
-                      minLines: 2,
-                      maxLines: 3,
-                      textCapitalization: TextCapitalization.words,
-                      validator: _validateLanguages,
-                      onChanged: (_) => _clearSaveError(),
-                      decoration: _inputDecoration(
-                        label: 'Languages',
-                        hint: 'For example: English, Korean',
-                        icon: Icons.language_rounded,
-                        helperText: 'Separate each language with a comma.',
-                      ),
-                    ),
-                    if (_saveError != null) ...[
-                      const SizedBox(height: 16),
-                      _ErrorBanner(message: _saveError!),
-                    ],
-                    const SizedBox(height: 22),
-                    FilledButton(
-                      key: const ValueKey('save-student-profile'),
-                      onPressed: _isSaving ? null : _saveProfile,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF247545),
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size.fromHeight(52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      child: _isSaving
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text('Save Changes'),
-                    ),
-                  ],
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _profileHeader(context, profile.fullName),
+                const SizedBox(height: 16),
+                _sectionHeading(context, 'Account Information'),
+                const SizedBox(height: 8),
+                _accountCard(context, profile),
+                const SizedBox(height: 16),
+                _sectionHeading(context, 'Personal Details'),
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: const ValueKey('student-visa-status'),
+                  controller: _visaStatusController,
+                  enabled: !_isSaving,
+                  textCapitalization: TextCapitalization.sentences,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Visa status is required.'
+                      : null,
+                  onChanged: (_) => _clearSaveError(),
+                  decoration: _inputDecoration(
+                    label: 'Visa Status',
+                    hint: 'Enter your current visa status',
+                    icon: Icons.badge_outlined,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const ValueKey('student-languages'),
+                  controller: _languagesController,
+                  enabled: !_isSaving,
+                  minLines: 2,
+                  maxLines: 3,
+                  textCapitalization: TextCapitalization.words,
+                  validator: _validateLanguages,
+                  onChanged: (_) => _clearSaveError(),
+                  decoration: _inputDecoration(
+                    label: 'Languages',
+                    hint: 'For example: English, Korean',
+                    icon: Icons.language_rounded,
+                    helperText: 'Separate each language with a comma.',
+                  ),
+                ),
+                if (_saveError != null) ...[
+                  const SizedBox(height: 16),
+                  _ErrorBanner(message: _saveError!),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  key: const ValueKey('save-student-profile'),
+                  onPressed: _isSaving ? null : _saveProfile,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _primaryGreen,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(52),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            semanticsLabel: 'Saving profile',
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Save Changes'),
+                ),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
+    );
+  }
+
+  static Widget _profileHeader(BuildContext context, String? fullName) {
+    return Row(
+      children: [
+        const CircleAvatar(
+          radius: 26,
+          backgroundColor: _accentBackground,
+          foregroundColor: _primaryGreen,
+          child: Icon(Icons.person_outline_rounded, size: 28),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                fullName ?? 'Student',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: _headingColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _accentBackground,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Student Account',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: _primaryGreen,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  static Widget _sectionHeading(BuildContext context, String label) {
+    return Semantics(
+      header: true,
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.titleMedium
+            ?.copyWith(color: _headingColor, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+
+  static Widget _accountCard(BuildContext context, StudentProfile profile) {
+    const divider = Divider(
+      height: 1,
+      indent: 44,
+      endIndent: 12,
+      color: _borderColor,
+    );
+    return Card(
+      margin: EdgeInsets.zero,
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: _borderColor),
+      ),
+      child: Column(
+        children: [
+          _accountRow(
+            context,
+            icon: Icons.person_outline_rounded,
+            label: 'Full Name',
+            value: profile.fullName ?? 'Not provided',
+          ),
+          divider,
+          _accountRow(
+            context,
+            icon: Icons.email_outlined,
+            label: 'Email',
+            value: profile.email ?? 'Not provided',
+          ),
+          divider,
+          _accountRow(
+            context,
+            icon: Icons.verified_user_outlined,
+            label: 'Account Type',
+            value: 'Student',
+          ),
+        ],
+      ),
     );
   }
 
@@ -416,67 +481,69 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       labelText: label,
       hintText: hint,
       helperText: helperText,
-      prefixIcon: Icon(icon, color: const Color(0xFF64816D)),
+      helperMaxLines: 3,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      prefixIcon: Icon(icon, color: _primaryGreen, size: 20),
       filled: true,
       fillColor: Colors.white,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFDCE8DF)),
+        borderSide: const BorderSide(color: _borderColor),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFDCE8DF)),
+        borderSide: const BorderSide(color: _borderColor),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFF247545), width: 1.5),
+        borderSide: const BorderSide(color: _primaryGreen, width: 1.5),
       ),
-      errorMaxLines: 2,
+      errorMaxLines: 4,
     );
   }
 
-  static Widget _readOnlyCard(
+  static Widget _accountRow(
     BuildContext context, {
     required IconData icon,
     required String label,
     required String value,
   }) {
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE5EEE7)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Icon(icon, color: const Color(0xFF247545)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(color: const Color(0xFF647369)),
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          Icon(icon, color: _primaryGreen, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: textTheme.labelMedium?.copyWith(
+                    color: const Color(0xFF647369),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    value,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: const Color(0xFF173B27),
-                      fontWeight: FontWeight.w600,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: _headingColor,
+                    fontWeight: FontWeight.w600,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const Icon(Icons.lock_outline, color: Color(0xFF738078), size: 18),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(
+            Icons.lock_outline,
+            color: Color(0xFF647369),
+            size: 16,
+            semanticLabel: 'Read only',
+          ),
+        ],
       ),
     );
   }
@@ -513,14 +580,14 @@ class _ProfileState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
+        padding: const EdgeInsets.all(16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                const CircularProgressIndicator(color: Color(0xFF247545))
+                const CircularProgressIndicator(color: _primaryGreen)
               else
                 Icon(
                   icon ?? Icons.info_outline_rounded,
@@ -566,10 +633,13 @@ class _ErrorBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFF2C8BE)),
       ),
-      child: Text(
-        message,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: const Color(0xFF8A3020)),
+      child: Semantics(
+        liveRegion: true,
+        child: Text(
+          message,
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: const Color(0xFF8A3020)),
+        ),
       ),
     );
   }

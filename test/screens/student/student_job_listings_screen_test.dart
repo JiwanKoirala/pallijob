@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pallijob/screens/job_posting_terms.dart';
 import 'package:pallijob/screens/student/job_application_service.dart';
 import 'package:pallijob/screens/student/student_job_matching.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
@@ -53,6 +54,91 @@ const fourthJob = StudentJobListing(
 const testJobs = [job, secondJob, thirdJob, fourthJob];
 
 void main() {
+  test('posting terms decode safely from Firestore values', () {
+    for (final value in [null, 12000.5, '12000', -1, 1000001]) {
+      expect(readJobHourlyWage(value), isNull);
+    }
+    expect(readJobHourlyWage(12000), 12000);
+    expect(readJobVisaRequirements(null), isEmpty);
+    expect(readJobVisaRequirements('D-2'), isEmpty);
+    expect(readJobVisaRequirements(['D-4', 'D-2', 'D-2', 4, 'unknown']), [
+      'D-2',
+      'D-4',
+    ]);
+  });
+
+  testWidgets('filters and matching preferences collapse independently', (
+    tester,
+  ) async {
+    await _pumpListings(tester);
+    final location = find.byKey(const ValueKey('job-location-filter'));
+    final preferredLocation = find.byKey(
+      const ValueKey('preferred-job-location'),
+    );
+
+    expect(location, findsNothing);
+    expect(preferredLocation, findsNothing);
+    expect(find.text('4 jobs found').hitTestable(), findsOneWidget);
+    expect(find.text('Cafe Assistant').hitTestable(), findsOneWidget);
+
+    await _toggleFilters(tester);
+    expect(location, findsOneWidget);
+    expect(preferredLocation, findsNothing);
+    await _toggleFilters(tester);
+    expect(location, findsNothing);
+
+    await tester.tap(find.text('Matching preferences'));
+    await tester.pumpAndSettle();
+    expect(preferredLocation, findsOneWidget);
+    expect(location, findsNothing);
+    await tester.tap(find.text('Matching preferences'));
+    await tester.pumpAndSettle();
+
+    expect(preferredLocation, findsNothing);
+    expect(find.text('Cafe Assistant').hitTestable(), findsOneWidget);
+  });
+
+  for (final size in [const Size(390, 844), const Size(320, 568)]) {
+    testWidgets('listings fit at ${size.width} pixels with 2x text', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await _pumpListings(tester, textScaler: const TextScaler.linear(2));
+
+      final firstTitle = find.text('Cafe Assistant');
+      expect(firstTitle, findsOneWidget);
+      expect(tester.getTopLeft(firstTitle).dy, lessThan(size.height));
+      expect(tester.getTopLeft(firstTitle).dy, greaterThan(56));
+      expect(tester.takeException(), isNull);
+      await _toggleFilters(tester);
+      final schedule = find.byKey(const ValueKey('job-schedule-filter'));
+      await tester.ensureVisible(schedule);
+      await tester.pumpAndSettle();
+      await tester.tap(schedule);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Weekdays').last);
+      await tester.pumpAndSettle();
+      await _toggleFilters(tester);
+      expect(schedule, findsNothing);
+      expect(find.widgetWithText(Chip, 'Weekdays'), findsOneWidget);
+      expect(find.text('1 job found'), findsOneWidget);
+
+      final matching = find.text('Matching preferences');
+      await tester.ensureVisible(matching);
+      await tester.pumpAndSettle();
+      await tester.tap(matching);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('preferred-job-schedule')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('shows loading state while jobs are loading', (tester) async {
     final controller = StreamController<List<StudentJobListing>>();
     addTearDown(controller.close);
@@ -99,13 +185,13 @@ void main() {
     expect(find.text('Cafe Assistant'), findsOneWidget);
     expect(find.text('Seoul'), findsOneWidget);
     expect(find.text('Part-time'), findsOneWidget);
-    expect(find.text('Schedule: Weekdays'), findsOneWidget);
+    expect(find.text('Weekdays'), findsOneWidget);
     expect(
       find.text('Help prepare drinks and serve customers.'),
       findsOneWidget,
     );
 
-    await tester.tap(find.text('Cafe Assistant'));
+    await tester.tap(find.text('Help prepare drinks and serve customers.'));
     await tester.pumpAndSettle();
 
     expect(find.text('Job Details'), findsOneWidget);
@@ -116,6 +202,58 @@ void main() {
     expect(find.text('Weekdays'), findsOneWidget);
     expect(find.text('Not available'), findsOneWidget);
   });
+
+  testWidgets(
+    'shows declared terms without filtering or blocking applications',
+    (tester) async {
+      const declared = StudentJobListing(
+        id: 'declared',
+        title: 'Declared job',
+        description: 'Help customers.',
+        location: 'Seoul',
+        requirements: 'Experience preferred.',
+        employerId: 'employer',
+        createdAt: null,
+        hourlyWage: 12000,
+        visaRequirements: ['D-2', 'D-4'],
+      );
+      final applicationService = _FakeJobApplicationService();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StudentJobListingsScreen(
+            jobsStream: Stream.value(const [declared, job]),
+            applicationService: applicationService,
+            preferencesService: _FakeStudentJobPreferencesService(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 jobs found'), findsOneWidget);
+      expect(find.text('Cafe Assistant'), findsOneWidget);
+      expect(find.text('₩12,000/hr'), findsOneWidget);
+      expect(find.text('D-2'), findsOneWidget);
+      expect(find.text('D-4'), findsOneWidget);
+
+      final title = find.text('Declared job');
+      await tester.ensureVisible(title);
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      expect(find.text('Employer-declared visa requirements'), findsOneWidget);
+      expect(find.text('D-2, D-4'), findsOneWidget);
+      expect(
+        find.text('Verify your work authorization separately.'),
+        findsOneWidget,
+      );
+      final apply = find.text('Apply for Job');
+      await tester.ensureVisible(apply);
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Submit an application for "Declared job"?'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('explains permission denied errors', (tester) async {
     final permissionError = FirebaseException(
@@ -182,6 +320,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _toggleFilters(tester);
 
     await tester.tap(find.byKey(const ValueKey('job-location-filter')));
     await tester.pumpAndSettle();
@@ -205,6 +344,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _toggleFilters(tester);
 
     await tester.tap(find.byKey(const ValueKey('job-work-type-filter')));
     await tester.pumpAndSettle();
@@ -243,6 +383,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _toggleFilters(tester);
 
     final scheduleFilter = find.byKey(const ValueKey('job-schedule-filter'));
     for (final (schedule, expectedTitle) in [
@@ -281,6 +422,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _toggleFilters(tester);
 
     await tester.enterText(
       find.byKey(const ValueKey('job-search-field')),
@@ -315,6 +457,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _toggleFilters(tester);
 
     await tester.enterText(
       find.byKey(const ValueKey('job-search-field')),
@@ -341,6 +484,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _toggleFilters(tester);
+    await tester.tap(find.byKey(const ValueKey('job-location-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Seoul').last);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('job-work-type-filter')));
     await tester.pumpAndSettle();
@@ -356,11 +504,26 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('No matching jobs'), findsOneWidget);
+    expect(find.text('0 jobs found'), findsOneWidget);
+    await _toggleFilters(tester);
+    expect(find.widgetWithText(Chip, 'Seoul'), findsOneWidget);
+    expect(find.widgetWithText(Chip, 'Part-time'), findsOneWidget);
+    expect(find.widgetWithText(Chip, 'Flexible'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('clear-job-filters')));
     await tester.pumpAndSettle();
 
     expect(find.text('No matching jobs'), findsNothing);
+    expect(find.text('4 jobs found'), findsOneWidget);
+    expect(find.byType(Chip), findsNothing);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('job-search-field')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+    await _toggleFilters(tester);
     expect(find.text('All Locations'), findsOneWidget);
     expect(find.text('All Types'), findsOneWidget);
     expect(find.text('All Schedules'), findsOneWidget);
@@ -501,7 +664,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Optional — no preferences selected'), findsOneWidget);
+      expect(find.text('Matching preferences'), findsOneWidget);
       expect(find.textContaining('Matches '), findsNothing);
       expect(find.text('Cafe Assistant'), findsOneWidget);
     },
@@ -526,6 +689,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _toggleFilters(tester);
 
     await tester.tap(find.byKey(const ValueKey('job-location-filter')));
     await tester.pumpAndSettle();
@@ -653,6 +817,33 @@ void main() {
     expect(find.textContaining('Your application was denied'), findsOneWidget);
     expect(find.byKey(const ValueKey('apply-for-job')), findsOneWidget);
   });
+}
+
+Future<void> _pumpListings(
+  WidgetTester tester, {
+  TextScaler textScaler = TextScaler.noScaling,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+        child: child!,
+      ),
+      home: StudentJobListingsScreen(
+        jobsStream: Stream.value(testJobs),
+        preferencesService: _FakeStudentJobPreferencesService(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _toggleFilters(WidgetTester tester) async {
+  final filters = find.text('Filters');
+  await tester.ensureVisible(filters);
+  await tester.pumpAndSettle();
+  await tester.tap(filters);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _pumpJobDetails(

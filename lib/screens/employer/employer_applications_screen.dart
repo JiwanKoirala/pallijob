@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/chat/application_chat_screen.dart';
+import 'package:pallijob/screens/job_instance.dart';
 
 class EmployerApplication {
   const EmployerApplication({
@@ -78,65 +79,30 @@ class FirestoreEmployerApplicationsService
         .collection('jobs')
         .where('employerId', isEqualTo: user.uid)
         .get();
-    final jobTitles = {
-      for (final job in jobs.docs)
-        job.id: _textValue(job.data()['title'], fallback: '공고 정보 없음'),
+    final jobDataById = {
+      for (final job in jobs.docs) job.id: job.data(),
     };
-    final jobOwners = {
-      for (final job in jobs.docs) job.id: job.data()['employerId'],
-    };
-    final applicationsById =
-        <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
     final employerApplications = await firestore
         .collection('applications')
-        .where('employerId', isEqualTo: user.uid)
+        .where('verifiedEmployerId', isEqualTo: user.uid)
         .get();
-    for (final application in employerApplications.docs) {
-      applicationsById[application.id] = application;
-    }
-
-    final applicationsByJob = await Future.wait(
-      jobs.docs.map(
-        (job) => firestore
-            .collection('applications')
-            .where('jobId', isEqualTo: job.id)
-            .get(),
-      ),
-    );
-    for (final query in applicationsByJob) {
-      for (final application in query.docs) {
-        applicationsById[application.id] = application;
-      }
+    if (auth.currentUser?.uid != user.uid) {
+      throw const EmployerApplicationsException(
+        '로그인 세션이 변경되었습니다. 다시 로그인해 주세요.',
+      );
     }
 
     final applications = <EmployerApplication>[];
-    for (final application in applicationsById.values) {
+    for (final application in employerApplications.docs) {
       final data = application.data();
       final jobId = _textValue(data['jobId']);
-      final jobTitle = jobTitles[jobId];
-      final actualEmployerId = jobOwners[jobId];
-      final applicantId = _textValue(data['studentId']);
-      final applicantName = data['applicantName'];
-      final ownershipMatches =
-          actualEmployerId != null &&
-          (!data.containsKey('employerId') ||
-              data['employerId'] == actualEmployerId);
-      final appliedAt = data['dateApplied'];
+      final jobData = jobDataById[jobId];
       applications.add(
-        EmployerApplication(
+        applicationFromDocuments(
           id: application.id,
-          jobId: jobId,
-          jobTitle: jobTitle ?? '더 이상 이용할 수 없는 공고',
-          applicantId: applicantId,
-          applicantName: applicantName is String ? applicantName : null,
-          status: _textValue(data['status']),
-          dateApplied: appliedAt is Timestamp ? appliedAt.toDate() : null,
-          jobUnavailable: jobTitle == null,
-          canChat:
-              ownershipMatches &&
-              applicantId.isNotEmpty &&
-              applicantId != user.uid,
-          canDecide: ownershipMatches,
+          data: data,
+          jobData: jobData,
+          employerId: user.uid,
         ),
       );
     }
@@ -147,6 +113,44 @@ class FirestoreEmployerApplicationsService
       ),
     );
     return applications;
+  }
+
+  @visibleForTesting
+  static EmployerApplication applicationFromDocuments({
+    required String id,
+    required Map<String, dynamic> data,
+    required Map<String, dynamic>? jobData,
+    required String employerId,
+  }) {
+    final jobId = _textValue(data['jobId']);
+    final instanceMatches = matchesJobInstanceIfRecorded(data, jobData);
+    final jobTitle = instanceMatches && jobData != null
+        ? _textValue(jobData['title'], fallback: '공고 정보 없음')
+        : null;
+    final actualEmployerId = jobData?['employerId'];
+    final applicantId = _textValue(data['studentId']);
+    final applicantName = data['applicantName'];
+    final ownershipMatches =
+        actualEmployerId != null &&
+        instanceMatches &&
+        (!data.containsKey('employerId') ||
+            data['employerId'] == actualEmployerId);
+    final appliedAt = data['dateApplied'];
+    return EmployerApplication(
+        id: id,
+        jobId: jobId,
+        jobTitle: jobTitle ?? '더 이상 이용할 수 없는 공고',
+        applicantId: applicantId,
+        applicantName: applicantName is String ? applicantName : null,
+        status: _textValue(data['status']),
+        dateApplied: appliedAt is Timestamp ? appliedAt.toDate() : null,
+        jobUnavailable: jobTitle == null,
+        canChat:
+            ownershipMatches &&
+            applicantId.isNotEmpty &&
+            applicantId != employerId,
+        canDecide: ownershipMatches,
+      );
   }
 
   @override
@@ -202,6 +206,7 @@ class FirestoreEmployerApplicationsService
         firestore.collection('jobs').doc(jobId),
       );
       if (job.data()?['employerId'] != user.uid ||
+          !matchesJobInstanceIfRecorded(data, job.data()) ||
           (data.containsKey('employerId') &&
               data['employerId'] != job.data()?['employerId'])) {
         throw const EmployerApplicationDecisionException(

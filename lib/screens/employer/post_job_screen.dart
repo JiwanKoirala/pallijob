@@ -3,9 +3,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/student/student_job_matching.dart';
+import 'package:pallijob/screens/employer/job_posting_terms_fields.dart';
+import 'package:pallijob/screens/job_posting_terms.dart';
 
 class PostJobScreen extends StatefulWidget {
-  const PostJobScreen({super.key});
+  const PostJobScreen({super.key, this.createJob});
+
+  final Future<void> Function(Map<String, dynamic> fields)? createJob;
 
   @override
   State<PostJobScreen> createState() => _PostJobScreenState();
@@ -20,6 +24,8 @@ class _PostJobScreenState extends State<PostJobScreen> {
 
   String? _selectedWorkType;
   String? _selectedSchedule;
+  final _wageController = TextEditingController();
+  final _selectedVisas = <String>{};
   bool _isLoading = false;
 
   @override
@@ -28,6 +34,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
     _descriptionController.dispose();
     _locationController.dispose();
     _requirementsController.dispose();
+    _wageController.dispose();
     super.dispose();
   }
 
@@ -167,6 +174,19 @@ class _PostJobScreenState extends State<PostJobScreen> {
                               : (value) =>
                                     setState(() => _selectedSchedule = value),
                         ),
+                        const SizedBox(height: 16),
+                        JobPostingTermsFields(
+                          wageController: _wageController,
+                          visas: _selectedVisas,
+                          enabled: !_isLoading,
+                          onVisaChanged: (code, selected) => setState(() {
+                            if (selected) {
+                              _selectedVisas.add(code);
+                            } else {
+                              _selectedVisas.remove(code);
+                            }
+                          }),
+                        ),
                         const SizedBox(height: 24),
                         SizedBox(
                           height: 54,
@@ -246,51 +266,41 @@ class _PostJobScreenState extends State<PostJobScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isLoading) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
+    final wage = JobPostingTermsFields.parseWage(_wageController.text);
+    final visas = jobVisaCodes.where(_selectedVisas.contains).toList();
+    final fields = <String, dynamic>{
+      'title': _titleController.text.trim(),
+      'description': _descriptionController.text.trim(),
+      'location': _locationController.text.trim(),
+      'requirements': _requirementsController.text.trim(),
+      'workType': _selectedWorkType!,
+      if (_selectedSchedule != null) 'schedule': _selectedSchedule,
+      'hourlyWage': ?wage,
+      if (visas.isNotEmpty) 'visaRequirements': visas,
+    };
     setState(() => _isLoading = true);
     try {
-      final auth = FirebaseAuth.instance;
-      final user = auth.currentUser;
-      if (user == null) {
-        _showMessage('고용주 계정으로 로그인해 주세요.');
-        return;
+      final createJob = widget.createJob;
+      if (createJob == null) {
+        if (!await _createJob(fields)) return;
+      } else {
+        await createJob(fields);
       }
-
-      final profile = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-      if (!mounted) return;
-      if (!profile.exists || profile.data()?['role'] != 'employer') {
-        _showMessage('인증된 고용주 계정만 채용 공고를 등록할 수 있습니다.');
-        return;
-      }
-      if (auth.currentUser?.uid != user.uid) {
-        _showMessage('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
-        return;
-      }
-
-      await FirebaseFirestore.instance.collection('jobs').add({
-        'title': _titleController.text.trim(),
-        'description': _descriptionController.text.trim(),
-        'location': _locationController.text.trim(),
-        'requirements': _requirementsController.text.trim(),
-        'workType': _selectedWorkType!,
-        if (_selectedSchedule != null) 'schedule': _selectedSchedule,
-        'employerId': user.uid,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
 
       if (!mounted) return;
       _titleController.clear();
       _descriptionController.clear();
       _locationController.clear();
       _requirementsController.clear();
+      _wageController.clear();
       setState(() {
         _selectedWorkType = null;
         _selectedSchedule = null;
+        _selectedVisas.clear();
       });
       _showMessage('채용 공고가 등록되었습니다.', isError: false);
     } on FirebaseException catch (error) {
@@ -299,6 +309,36 @@ class _PostJobScreenState extends State<PostJobScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<bool> _createJob(Map<String, dynamic> fields) async {
+    final auth = FirebaseAuth.instance;
+    final user = auth.currentUser;
+    if (user == null) {
+      _showMessage('고용주 계정으로 로그인해 주세요.');
+      return false;
+    }
+
+    final profile = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .get();
+    if (!mounted) return false;
+    if (!profile.exists || profile.data()?['role'] != 'employer') {
+      _showMessage('인증된 고용주 계정만 채용 공고를 등록할 수 있습니다.');
+      return false;
+    }
+    if (auth.currentUser?.uid != user.uid) {
+      _showMessage('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
+      return false;
+    }
+
+    await FirebaseFirestore.instance.collection('jobs').add({
+      ...fields,
+      'employerId': user.uid,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return true;
   }
 
   String _firebaseErrorMessage(FirebaseException error) {

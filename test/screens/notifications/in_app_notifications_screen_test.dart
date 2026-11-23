@@ -302,7 +302,7 @@ void main() {
       MaterialApp(home: StudentDashboardScreen(notificationsService: service)),
     );
 
-    await tester.tap(find.text('Notifications'));
+    await tester.tap(find.byTooltip('Notifications'));
     await tester.pumpAndSettle();
 
     expect(find.text('You’re all caught up'), findsOneWidget);

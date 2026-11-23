@@ -16,6 +16,8 @@ void main() {
     requirements: 'Friendly and reliable.',
     employerId: 'employer-1',
     createdAt: null,
+    hourlyWage: 12000,
+    visaRequirements: ['D-2', 'D-4'],
   );
 
   testWidgets('shows loading state while employer jobs are loading', (
@@ -70,6 +72,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('공고 상세 정보'), findsOneWidget);
+    expect(find.text('시급 12,000원'), findsOneWidget);
+    expect(find.text('고용주가 명시한 지원 가능 비자 유형'), findsOneWidget);
+    expect(find.text('취업 허가 여부는 별도로 확인해 주세요.'), findsOneWidget);
     expect(find.text('Friendly and reliable.'), findsOneWidget);
     expect(find.text('employer-1'), findsOneWidget);
     expect(find.text('Apply for Job'), findsNothing);
@@ -90,36 +95,28 @@ void main() {
     expect(find.byType(EditJobScreen), findsOneWidget);
     expect(
       tester
-          .widget<TextFormField>(
-            find.byKey(const ValueKey('edit-job-공고-제목')),
-          )
+          .widget<TextFormField>(find.byKey(const ValueKey('edit-job-공고-제목')))
           .controller!
           .text,
       'Cafe Assistant',
     );
     expect(
       tester
-          .widget<TextFormField>(
-            find.byKey(const ValueKey('edit-job-상세-설명')),
-          )
+          .widget<TextFormField>(find.byKey(const ValueKey('edit-job-상세-설명')))
           .controller!
           .text,
       'Help prepare drinks and serve customers.',
     );
     expect(
       tester
-          .widget<TextFormField>(
-            find.byKey(const ValueKey('edit-job-근무-지역')),
-          )
+          .widget<TextFormField>(find.byKey(const ValueKey('edit-job-근무-지역')))
           .controller!
           .text,
       'Seoul',
     );
     expect(
       tester
-          .widget<TextFormField>(
-            find.byKey(const ValueKey('edit-job-지원-요건')),
-          )
+          .widget<TextFormField>(find.byKey(const ValueKey('edit-job-지원-요건')))
           .controller!
           .text,
       'Friendly and reliable.',
@@ -158,16 +155,79 @@ void main() {
       'Weekends',
     );
 
-    await tester.enterText(
-      find.byKey(const ValueKey('edit-job-공고-제목')),
-      '',
-    );
+    await tester.enterText(find.byKey(const ValueKey('edit-job-공고-제목')), '');
     await tester.ensureVisible(find.text('변경 사항 저장'));
     await tester.tap(find.text('변경 사항 저장'));
     await tester.pumpAndSettle();
 
     expect(find.text('공고 제목은 필수 입력 항목입니다.'), findsOneWidget);
   });
+
+  for (final clear in [false, true]) {
+    testWidgets(
+      'edit prefills terms and ${clear ? 'explicitly clears' : 'preserves'} them',
+      (tester) async {
+        final writes = <Map<String, dynamic>>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => EditJobScreen(
+                        job: job,
+                        updateJob: (id, fields) async {
+                          expect(id, job.id);
+                          writes.add(fields);
+                        },
+                      ),
+                    ),
+                  ),
+                  child: const Text('Open edit'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open edit'));
+        await tester.pumpAndSettle();
+
+        final wage = find.byKey(const ValueKey('job-hourly-wage'));
+        expect(tester.widget<TextFormField>(wage).controller!.text, '12000');
+        if (clear) await tester.enterText(wage, '');
+        for (final code in job.visaRequirements) {
+          final chip = find.widgetWithText(FilterChip, code);
+          expect(tester.widget<FilterChip>(chip).selected, isTrue);
+          if (clear) {
+            await tester.ensureVisible(chip);
+            await tester.tap(chip);
+            await tester.pumpAndSettle();
+          }
+        }
+        if (!clear) {
+          await tester.enterText(
+            find.widgetWithText(TextFormField, '공고 제목'),
+            'Updated title',
+          );
+        }
+        final save = find.text('변경 사항 저장');
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+
+        expect(
+          writes.single,
+          clear
+              ? {
+                  'hourlyWage': FieldValue.delete(),
+                  'visaRequirements': FieldValue.delete(),
+                }
+              : {'title': 'Updated title'},
+        );
+      },
+    );
+  }
 
   testWidgets('취소하면 공고가 변경되지 않는다', (tester) async {
     var deleteCalls = 0;
@@ -188,9 +248,7 @@ void main() {
 
     expect(find.text('공고를 삭제하시겠습니까?'), findsOneWidget);
     expect(
-      find.text(
-        '"Cafe Assistant" 공고를 삭제하시겠습니까? 삭제한 공고는 복구할 수 없습니다.',
-      ),
+      find.text('"Cafe Assistant" 공고를 삭제하시겠습니까? 삭제한 공고는 복구할 수 없습니다.'),
       findsOneWidget,
     );
 
@@ -221,9 +279,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('delete-job-job-1')));
     await tester.pumpAndSettle();
     expect(
-      find.text(
-        '"Cafe Assistant" 공고를 삭제하시겠습니까? 삭제한 공고는 복구할 수 없습니다.',
-      ),
+      find.text('"Cafe Assistant" 공고를 삭제하시겠습니까? 삭제한 공고는 복구할 수 없습니다.'),
       findsOneWidget,
     );
 
@@ -257,10 +313,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-delete-job-job-1')));
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('삭제 권한이 없습니다'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('삭제 권한이 없습니다'), findsOneWidget);
     expect(find.text('Cafe Assistant'), findsOneWidget);
   });
 

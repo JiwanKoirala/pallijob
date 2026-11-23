@@ -84,6 +84,7 @@ class FirestoreJobApplicationService implements JobApplicationService {
         );
       }
       final jobTitle = job.data()?['title'];
+      final jobCreatedAt = job.data()?['createdAt'];
       if (jobTitle is! String || jobTitle.trim().isEmpty) {
         throw const JobApplicationException(
           'This job is missing its title and cannot accept applications.',
@@ -105,6 +106,7 @@ class FirestoreJobApplicationService implements JobApplicationService {
         'studentId': user.uid,
         'employerId': employerId,
         'verifiedEmployerId': employerId,
+        if (jobCreatedAt is Timestamp) 'jobCreatedAt': jobCreatedAt,
         'status': 'pending',
         'dateApplied': FieldValue.serverTimestamp(),
         if (applicantName.isNotEmpty && applicantName.runes.length <= 100)

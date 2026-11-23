@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/chat/application_chat_screen.dart';
+import 'package:pallijob/screens/job_instance.dart';
 
 class StudentApplication {
   const StudentApplication({
@@ -66,33 +67,11 @@ class FirestoreStudentApplicationsService
             ? null
             : await firestore.collection('jobs').doc(jobId).get();
         final jobData = job?.data();
-        final isMissingJob = job == null || !job.exists;
-        final employerId = jobData?['employerId'];
-        final dateValue = data['dateApplied'];
-
-        return StudentApplication(
+        return applicationFromDocuments(
           id: document.id,
-          jobId: jobId,
-          jobTitle: isMissingJob
-              ? 'Job no longer available'
-              : _textField(
-                  jobData,
-                  'title',
-                  fallback: 'Job information unavailable',
-                ),
-          location: isMissingJob
-              ? 'Listing unavailable'
-              : _textField(jobData, 'location', fallback: 'Not provided'),
-          status: _stringValue(data['status'], fallback: 'Unknown'),
-          dateApplied: dateValue is Timestamp ? dateValue.toDate() : null,
-          canChat:
-              !isMissingJob &&
-              data['studentId'] == user.uid &&
-              employerId is String &&
-              employerId.trim().isNotEmpty &&
-              employerId != user.uid &&
-              (!data.containsKey('employerId') ||
-                  data['employerId'] == employerId),
+          data: data,
+          jobData: jobData,
+          studentId: user.uid,
         );
       }),
     );
@@ -103,6 +82,46 @@ class FirestoreStudentApplicationsService
       ),
     );
     return applications;
+  }
+
+  @visibleForTesting
+  static StudentApplication applicationFromDocuments({
+    required String id,
+    required Map<String, dynamic> data,
+    required Map<String, dynamic>? jobData,
+    required String studentId,
+  }) {
+    final jobId = _stringValue(data['jobId']);
+    final isMissingJob =
+        jobData == null ||
+        !matchesJobInstanceIfRecorded(data, jobData);
+    final employerId = jobData?['employerId'];
+    final dateValue = data['dateApplied'];
+
+    return StudentApplication(
+      id: id,
+      jobId: jobId,
+      jobTitle: isMissingJob
+          ? 'Job no longer available'
+          : _textField(
+              jobData,
+              'title',
+              fallback: 'Job information unavailable',
+            ),
+      location: isMissingJob
+          ? 'Listing unavailable'
+          : _textField(jobData, 'location', fallback: 'Not provided'),
+      status: _stringValue(data['status'], fallback: 'Unknown'),
+      dateApplied: dateValue is Timestamp ? dateValue.toDate() : null,
+      canChat:
+          !isMissingJob &&
+          data['studentId'] == studentId &&
+          employerId is String &&
+          employerId.trim().isNotEmpty &&
+          employerId != studentId &&
+          (!data.containsKey('employerId') ||
+              data['employerId'] == employerId),
+    );
   }
 
   static String _stringValue(Object? value, {String fallback = ''}) {

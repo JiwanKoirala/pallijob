@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
+import 'package:pallijob/screens/job_instance.dart';
 import 'package:pallijob/screens/student/job_translation_service.dart';
 
 import 'chat_translation_service.dart';
@@ -66,6 +67,19 @@ abstract interface class ApplicationChatService {
 class FirestoreApplicationChatService implements ApplicationChatService {
   const FirestoreApplicationChatService();
 
+  @visibleForTesting
+  static void requireOriginalJobInstance(
+    Map<String, dynamic> applicationData,
+    Map<String, dynamic>? jobData,
+  ) {
+    if (!matchesJobInstanceIfRecorded(applicationData, jobData)) {
+      throw const ChatAccessException(
+        'The original job for this application is no longer available.',
+        koreanMessage: '이 지원서의 원래 채용 공고는 더 이상 이용할 수 없습니다.',
+      );
+    }
+  }
+
   @override
   Future<ChatConversation> loadConversation(String applicationId) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -112,6 +126,7 @@ class FirestoreApplicationChatService implements ApplicationChatService {
 
     final job = await firestore.collection('jobs').doc(jobId).get();
     final jobData = job.data();
+    requireOriginalJobInstance(applicationData, jobData);
     final employerId = jobData?['employerId'];
     if (jobData == null ||
         employerId is! String ||

@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
+import 'package:pallijob/screens/job_posting_terms.dart';
+import 'package:pallijob/screens/student/job_posting_terms_summary.dart';
 import 'package:pallijob/screens/student/job_application_service.dart';
 import 'package:pallijob/screens/student/student_job_matching.dart';
 import 'package:pallijob/screens/student/job_translation_service.dart';
@@ -25,7 +27,7 @@ class StudentJobListingsScreen extends StatefulWidget {
 
 class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
   late final Stream<List<StudentJobListing>> _jobsStream =
-      widget.jobsStream ?? _watchJobs();
+      widget.jobsStream ?? watchStudentJobs();
   late final Future<StudentJobPreferences> _preferencesFuture;
   final _searchController = TextEditingController();
 
@@ -66,18 +68,6 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
-  }
-
-  Stream<List<StudentJobListing>> _watchJobs() {
-    return FirebaseFirestore.instance
-        .collection('jobs')
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-          (snapshot) => snapshot.docs
-              .map(StudentJobListing.fromDocument)
-              .toList(growable: false),
-        );
   }
 
   @override
@@ -125,9 +115,9 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
 
           return LayoutBuilder(
             builder: (context, constraints) {
-              final horizontalPadding = constraints.maxWidth < 360
-                  ? 20.0
-                  : 28.0;
+              final horizontalPadding = constraints.maxWidth < 400
+                  ? 16.0
+                  : 24.0;
               final locations = _locationsFor(jobs);
               final selectedLocation = locations.contains(_selectedLocation)
                   ? _selectedLocation
@@ -181,16 +171,22 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                   ..addAll(indexedJobs.map((entry) => entry.$2));
               }
 
+              final activeFilters = [
+                if (selectedLocation != _allLocations) selectedLocation,
+                if (selectedWorkType != _allWorkTypes) selectedWorkType,
+                if (selectedSchedule != _allSchedules) selectedSchedule,
+              ];
+
               return ListView.separated(
                 padding: EdgeInsets.fromLTRB(
                   horizontalPadding,
-                  20,
+                  8,
                   horizontalPadding,
                   32,
                 ),
                 itemCount: filteredJobs.isEmpty ? 1 : filteredJobs.length + 1,
                 separatorBuilder: (_, index) =>
-                    SizedBox(height: index == 0 ? 16 : 12),
+                    SizedBox(height: index == 0 ? 8 : 12),
                 itemBuilder: (context, index) {
                   if (index == 0) {
                     return Center(
@@ -199,18 +195,6 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              'Available jobs',
-                              style: Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(
-                                    color: const Color(0xFF173B27),
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.5,
-                                  ),
-                            ),
-                            const SizedBox(height: 12),
-                            _matchingPreferencesPanel(locations),
-                            const SizedBox(height: 16),
                             TextField(
                               key: const ValueKey('job-search-field'),
                               controller: _searchController,
@@ -218,7 +202,7 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                               onChanged: (value) =>
                                   setState(() => _searchQuery = value),
                               decoration: InputDecoration(
-                                labelText: 'Search by title or location',
+                                labelText: 'Title or location',
                                 prefixIcon: const Icon(
                                   Icons.search_rounded,
                                   color: Color(0xFF64816D),
@@ -246,137 +230,85 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            DropdownButtonFormField<String>(
-                              key: const ValueKey('job-location-filter'),
-                              initialValue: selectedLocation,
-                              decoration: InputDecoration(
-                                labelText: 'Location',
-                                prefixIcon: const Icon(
-                                  Icons.location_on_outlined,
-                                  color: Color(0xFF64816D),
+                            const SizedBox(height: 8),
+                            _ListingsPanel(
+                              key: const PageStorageKey('job-filters-panel'),
+                              child: ExpansionTile(
+                                key: const ValueKey('job-filters'),
+                                title: const Text('Filters'),
+                                childrenPadding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  0,
+                                  12,
+                                  12,
                                 ),
-                                filled: true,
-                                fillColor: Colors.white,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFFDCE8DF),
-                                  ),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFFDCE8DF),
-                                  ),
-                                ),
-                              ),
-                              items: [_allLocations, ...locations]
-                                  .map((location) {
-                                    return DropdownMenuItem(
-                                      value: location,
-                                      child: Text(location),
-                                    );
-                                  })
-                                  .toList(growable: false),
-                              onChanged: (location) {
-                                if (location != null) {
-                                  setState(() => _selectedLocation = location);
-                                }
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            DropdownButtonFormField<String>(
-                              key: const ValueKey('job-work-type-filter'),
-                              initialValue: selectedWorkType,
-                              decoration: InputDecoration(
-                                labelText: 'Work type',
-                                prefixIcon: const Icon(
-                                  Icons.work_outline_rounded,
-                                  color: Color(0xFF64816D),
-                                ),
-                                filled: true,
-                                fillColor: Colors.white,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFFDCE8DF),
-                                  ),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFFDCE8DF),
-                                  ),
-                                ),
-                              ),
-                              items: [_allWorkTypes, ...jobWorkTypes]
-                                  .map(
-                                    (workType) => DropdownMenuItem(
-                                      value: workType,
-                                      child: Text(workType),
+                                children: [
+                                  _ListingsDropdown(
+                                    key: const ValueKey('job-location-filter'),
+                                    label: 'Location',
+                                    value: selectedLocation,
+                                    options: [_allLocations, ...locations],
+                                    onChanged: (value) => setState(
+                                      () => _selectedLocation = value,
                                     ),
-                                  )
-                                  .toList(growable: false),
-                              onChanged: (workType) {
-                                if (workType != null) {
-                                  setState(() => _selectedWorkType = workType);
-                                }
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            DropdownButtonFormField<String>(
-                              key: const ValueKey('job-schedule-filter'),
-                              initialValue: selectedSchedule,
-                              decoration: InputDecoration(
-                                labelText: 'Schedule',
-                                prefixIcon: const Icon(
-                                  Icons.calendar_today_outlined,
-                                  color: Color(0xFF64816D),
-                                ),
-                                filled: true,
-                                fillColor: Colors.white,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFFDCE8DF),
                                   ),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFFDCE8DF),
-                                  ),
-                                ),
-                              ),
-                              items: [_allSchedules, ...jobSchedules]
-                                  .map(
-                                    (schedule) => DropdownMenuItem(
-                                      value: schedule,
-                                      child: Text(schedule),
+                                  const SizedBox(height: 8),
+                                  _ListingsDropdown(
+                                    key: const ValueKey('job-work-type-filter'),
+                                    label: 'Work type',
+                                    value: selectedWorkType,
+                                    options: [_allWorkTypes, ...jobWorkTypes],
+                                    onChanged: (value) => setState(
+                                      () => _selectedWorkType = value,
                                     ),
-                                  )
-                                  .toList(growable: false),
-                              onChanged: (schedule) {
-                                if (schedule != null) {
-                                  setState(() => _selectedSchedule = schedule);
-                                }
-                              },
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _ListingsDropdown(
+                                    key: const ValueKey('job-schedule-filter'),
+                                    label: 'Schedule',
+                                    value: selectedSchedule,
+                                    options: [_allSchedules, ...jobSchedules],
+                                    onChanged: (value) => setState(
+                                      () => _selectedSchedule = value,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            if (_searchQuery.trim().isNotEmpty ||
-                                selectedLocation != _allLocations ||
-                                selectedWorkType != _allWorkTypes ||
-                                selectedSchedule != _allSchedules) ...[
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: TextButton.icon(
-                                  key: const ValueKey('clear-job-filters'),
-                                  onPressed: _clearFilters,
-                                  icon: const Icon(Icons.clear_all_rounded),
-                                  label: const Text('Clear filters'),
-                                ),
+                            if (activeFilters.isNotEmpty ||
+                                normalizedQuery.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  for (final filter in activeFilters)
+                                    Chip(
+                                      backgroundColor: const Color(0xFFEAF4ED),
+                                      label: Text(filter),
+                                    ),
+                                  TextButton(
+                                    key: const ValueKey('clear-job-filters'),
+                                    onPressed: _clearFilters,
+                                    child: const Text('Clear filters'),
+                                  ),
+                                ],
                               ),
                             ],
+                            const SizedBox(height: 8),
+                            _matchingPreferencesPanel(locations),
+                            const SizedBox(height: 12),
+                            Text(
+                              filteredJobs.length == 1
+                                  ? '1 job found'
+                                  : '${filteredJobs.length} jobs found',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(
+                                    color: const Color(0xFF173B27),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
                             if (filteredJobs.isEmpty) ...[
                               const SizedBox(height: 32),
                               const _ListingsState(
@@ -476,24 +408,19 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
               ))
             preferences.preferredLocation!,
         ];
-        return Card(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFE5EEE7)),
-          ),
+        return _ListingsPanel(
+          key: const PageStorageKey('job-matching-preferences-panel'),
           child: ExpansionTile(
             key: const ValueKey('job-matching-preferences'),
-            leading: const Icon(Icons.tune_rounded, color: Color(0xFF247545)),
             title: const Text('Matching preferences'),
-            subtitle: Text(
-              preferences.isEmpty
-                  ? 'Optional — no preferences selected'
-                  : '${preferences.selectedCount} of 3 preferences selected',
-            ),
             childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
+              Text(
+                preferences.isEmpty
+                    ? 'Optional — no preferences selected'
+                    : '${preferences.selectedCount} of 3 preferences selected',
+              ),
+              const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -505,6 +432,8 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String?>(
                 key: const ValueKey('preferred-job-location'),
+                isExpanded: true,
+                itemHeight: null,
                 initialValue: preferences.preferredLocation,
                 decoration: const InputDecoration(
                   labelText: 'Preferred location',
@@ -532,6 +461,8 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
               const SizedBox(height: 10),
               DropdownButtonFormField<String?>(
                 key: const ValueKey('preferred-job-work-type'),
+                isExpanded: true,
+                itemHeight: null,
                 initialValue: preferences.preferredWorkType,
                 decoration: const InputDecoration(
                   labelText: 'Preferred work type',
@@ -559,6 +490,8 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
               const SizedBox(height: 10),
               DropdownButtonFormField<String?>(
                 key: const ValueKey('preferred-job-schedule'),
+                isExpanded: true,
+                itemHeight: null,
                 initialValue: preferences.preferredSchedule,
                 decoration: const InputDecoration(
                   labelText: 'Preferred schedule',
@@ -710,6 +643,18 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
   }
 }
 
+Stream<List<StudentJobListing>> watchStudentJobs({int? limit}) async* {
+  final latestJobs = FirebaseFirestore.instance
+      .collection('jobs')
+      .orderBy('createdAt', descending: true);
+  final query = limit == null ? latestJobs : latestJobs.limit(limit);
+  yield* query.snapshots().map(
+    (snapshot) => snapshot.docs
+        .map(StudentJobListing.fromDocument)
+        .toList(growable: false),
+  );
+}
+
 class StudentJobListing {
   const StudentJobListing({
     required this.id,
@@ -721,6 +666,8 @@ class StudentJobListing {
     required this.createdAt,
     this.workType,
     this.schedule,
+    this.hourlyWage,
+    this.visaRequirements = const [],
   });
 
   factory StudentJobListing.fromDocument(
@@ -738,6 +685,8 @@ class StudentJobListing {
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       workType: _readOptionalText(data, 'workType'),
       schedule: _readOptionalText(data, 'schedule'),
+      hourlyWage: readJobHourlyWage(data['hourlyWage']),
+      visaRequirements: readJobVisaRequirements(data['visaRequirements']),
     );
   }
 
@@ -750,6 +699,8 @@ class StudentJobListing {
   final DateTime? createdAt;
   final String? workType;
   final String? schedule;
+  final int? hourlyWage;
+  final List<String> visaRequirements;
 
   static String? _readOptionalText(Map<String, dynamic> data, String key) {
     final value = data[key];
@@ -875,6 +826,32 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
                           ),
                         ],
                       ),
+                      if (widget.job.hourlyWage case final wage?) ...[
+                        const SizedBox(height: 12),
+                        JobHourlyPay(
+                          wage: wage,
+                          isEmployer: widget.isEmployerView,
+                        ),
+                      ],
+                      if (widget.job.visaRequirements.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        _JobDetailSection(
+                          title: strings.text(
+                            english: 'Employer-declared visa requirements',
+                            korean: '고용주가 명시한 지원 가능 비자 유형',
+                          ),
+                          content: widget.job.visaRequirements.join(', '),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          strings.text(
+                            english:
+                                'Verify your work authorization separately.',
+                            korean: '취업 허가 여부는 별도로 확인해 주세요.',
+                          ),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       _JobDetailSection(
                         title: strings.text(
@@ -1371,6 +1348,75 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
   }
 }
 
+class _ListingsPanel extends StatelessWidget {
+  const _ListingsPanel({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFFE5EEE7)),
+      ),
+      child: ExpansionTileTheme(
+        data: const ExpansionTileThemeData(
+          iconColor: Color(0xFF247545),
+          collapsedIconColor: Color(0xFF247545),
+          textColor: Color(0xFF173B27),
+          collapsedTextColor: Color(0xFF173B27),
+          tilePadding: EdgeInsets.symmetric(horizontal: 12),
+          shape: RoundedRectangleBorder(),
+          collapsedShape: RoundedRectangleBorder(),
+        ),
+        child: ListTileTheme.merge(
+          titleTextStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+            color: const Color(0xFF173B27),
+            fontWeight: FontWeight.w600,
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _ListingsDropdown extends StatelessWidget {
+  const _ListingsDropdown({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String value;
+  final List<String> options;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return DropdownButtonFormField<String>(
+      initialValue: value,
+      isExpanded: true,
+      itemHeight: null,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        for (final option in options)
+          DropdownMenuItem(value: option, child: Text(option)),
+      ],
+      onChanged: (value) {
+        if (value != null) onChanged(value);
+      },
+    );
+  }
+}
+
 class _JobCard extends StatelessWidget {
   const _JobCard({
     required this.job,
@@ -1386,7 +1432,10 @@ class _JobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Card(
+      margin: EdgeInsets.zero,
       color: Colors.white,
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -1401,13 +1450,47 @@ class _JobCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                job.title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: const Color(0xFF173B27),
-                  fontWeight: FontWeight.w600,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      job.title,
+                      style: textTheme.titleMedium?.copyWith(
+                        color: const Color(0xFF173B27),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: Color(0xFF247545),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              DefaultTextStyle(
+                style: textTheme.bodySmall!.copyWith(
+                  color: const Color(0xFF536359),
+                ),
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    Text(job.location),
+                    Text(job.workType ?? 'Work type not specified'),
+                    Text(job.schedule ?? 'Schedule not specified'),
+                  ],
                 ),
               ),
+              if (job.hourlyWage case final wage?) ...[
+                const SizedBox(height: 6),
+                JobHourlyPay(wage: wage),
+              ],
+              if (job.visaRequirements.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                JobVisaChips(codes: job.visaRequirements),
+              ],
               if (matchCount != null) ...[
                 const SizedBox(height: 8),
                 Container(
@@ -1428,44 +1511,6 @@ class _JobCard extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 6),
-              Text(
-                job.workType ?? 'Work type not specified',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: const Color(0xFF536359),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Schedule: ${job.schedule ?? 'Not specified'}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: const Color(0xFF536359),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.location_on_outlined,
-                    color: Color(0xFF247545),
-                    size: 17,
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      job.location,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: const Color(0xFF647369)),
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: Color(0xFF247545),
-                  ),
-                ],
-              ),
               const SizedBox(height: 8),
               Text(
                 job.description,

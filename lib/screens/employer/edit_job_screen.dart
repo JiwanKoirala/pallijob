@@ -1,12 +1,18 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/student/student_job_matching.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
+import 'package:pallijob/screens/employer/job_posting_terms_fields.dart';
+import 'package:pallijob/screens/job_posting_terms.dart';
 
 class EditJobScreen extends StatefulWidget {
-  const EditJobScreen({super.key, required this.job});
+  const EditJobScreen({super.key, required this.job, this.updateJob});
+
+  final Future<void> Function(String id, Map<String, dynamic> fields)?
+  updateJob;
 
   final StudentJobListing job;
 
@@ -27,12 +33,16 @@ class _EditJobScreenState extends State<EditJobScreen> {
     text: widget.job.requirements,
   );
 
-  late String? _selectedWorkType = jobWorkTypes.contains(widget.job.workType)
-      ? widget.job.workType
-      : null;
-  late String? _selectedSchedule = jobSchedules.contains(widget.job.schedule)
-      ? widget.job.schedule
-      : null;
+  String? get _initialWorkType =>
+      jobWorkTypes.contains(widget.job.workType) ? widget.job.workType : null;
+  String? get _initialSchedule =>
+      jobSchedules.contains(widget.job.schedule) ? widget.job.schedule : null;
+  late String? _selectedWorkType = _initialWorkType;
+  late String? _selectedSchedule = _initialSchedule;
+  late final _wageController = TextEditingController(
+    text: widget.job.hourlyWage?.toString(),
+  );
+  late final _selectedVisas = widget.job.visaRequirements.toSet();
   bool _isLoading = false;
 
   @override
@@ -41,6 +51,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
     _descriptionController.dispose();
     _locationController.dispose();
     _requirementsController.dispose();
+    _wageController.dispose();
     super.dispose();
   }
 
@@ -182,6 +193,19 @@ class _EditJobScreenState extends State<EditJobScreen> {
                               : (value) =>
                                     setState(() => _selectedSchedule = value),
                         ),
+                        const SizedBox(height: 16),
+                        JobPostingTermsFields(
+                          wageController: _wageController,
+                          visas: _selectedVisas,
+                          enabled: !_isLoading,
+                          onVisaChanged: (code, selected) => setState(() {
+                            if (selected) {
+                              _selectedVisas.add(code);
+                            } else {
+                              _selectedVisas.remove(code);
+                            }
+                          }),
+                        ),
                         const SizedBox(height: 24),
                         SizedBox(
                           height: 54,
@@ -262,45 +286,44 @@ class _EditJobScreenState extends State<EditJobScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isLoading) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
+    final wage = JobPostingTermsFields.parseWage(_wageController.text);
+    final visas = jobVisaCodes.where(_selectedVisas.contains).toList();
+    final title = _titleController.text.trim();
+    final description = _descriptionController.text.trim();
+    final location = _locationController.text.trim();
+    final requirements = _requirementsController.text.trim();
+    final fields = <String, dynamic>{
+      if (title != widget.job.title.trim()) 'title': title,
+      if (description != widget.job.description.trim())
+        'description': description,
+      if (location != widget.job.location.trim()) 'location': location,
+      if (requirements != widget.job.requirements.trim())
+        'requirements': requirements,
+      if (_selectedWorkType != _initialWorkType)
+        'workType': _selectedWorkType ?? FieldValue.delete(),
+      if (_selectedSchedule != _initialSchedule)
+        'schedule': _selectedSchedule ?? FieldValue.delete(),
+      if (wage != widget.job.hourlyWage)
+        'hourlyWage': wage ?? FieldValue.delete(),
+      if (!setEquals(_selectedVisas, widget.job.visaRequirements.toSet()))
+        'visaRequirements': visas.isEmpty ? FieldValue.delete() : visas,
+    };
+    if (fields.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
     setState(() => _isLoading = true);
     try {
-      final auth = FirebaseAuth.instance;
-      final user = auth.currentUser;
-      if (user == null) {
-        _showMessage('공고 소유자 계정으로 로그인해 주세요.');
-        return;
+      final updateJob = widget.updateJob;
+      if (updateJob == null) {
+        if (!await _updateJob(fields)) return;
+      } else {
+        await updateJob(widget.job.id, fields);
       }
-
-      final jobReference = FirebaseFirestore.instance
-          .collection('jobs')
-          .doc(widget.job.id);
-      final jobSnapshot = await jobReference.get();
-      if (!mounted) return;
-      if (!jobSnapshot.exists) {
-        _showMessage('이 채용 공고는 더 이상 존재하지 않습니다.');
-        return;
-      }
-      if (jobSnapshot.data()?['employerId'] != user.uid ||
-          widget.job.employerId != user.uid) {
-        _showMessage('내 계정으로 등록한 공고만 수정할 수 있습니다.');
-        return;
-      }
-      if (auth.currentUser?.uid != user.uid) {
-        _showMessage('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
-        return;
-      }
-
-      await jobReference.update({
-        'title': _titleController.text.trim(),
-        'description': _descriptionController.text.trim(),
-        'location': _locationController.text.trim(),
-        'requirements': _requirementsController.text.trim(),
-        'workType': _selectedWorkType ?? FieldValue.delete(),
-        'schedule': _selectedSchedule ?? FieldValue.delete(),
-      });
 
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
@@ -314,6 +337,37 @@ class _EditJobScreenState extends State<EditJobScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<bool> _updateJob(Map<String, dynamic> fields) async {
+    final auth = FirebaseAuth.instance;
+    final user = auth.currentUser;
+    if (user == null) {
+      _showMessage('공고 소유자 계정으로 로그인해 주세요.');
+      return false;
+    }
+
+    final jobReference = FirebaseFirestore.instance
+        .collection('jobs')
+        .doc(widget.job.id);
+    final jobSnapshot = await jobReference.get();
+    if (!mounted) return false;
+    if (!jobSnapshot.exists) {
+      _showMessage('이 채용 공고는 더 이상 존재하지 않습니다.');
+      return false;
+    }
+    if (jobSnapshot.data()?['employerId'] != user.uid ||
+        widget.job.employerId != user.uid) {
+      _showMessage('내 계정으로 등록한 공고만 수정할 수 있습니다.');
+      return false;
+    }
+    if (auth.currentUser?.uid != user.uid) {
+      _showMessage('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
+      return false;
+    }
+
+    await jobReference.update(fields);
+    return true;
   }
 
   String _firebaseErrorMessage(FirebaseException error) {

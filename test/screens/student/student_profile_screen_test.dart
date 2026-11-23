@@ -38,7 +38,11 @@ void main() {
       _FakeStudentProfileService(Future.value(studentProfile)),
     );
 
-    expect(find.text('Alex Student'), findsOneWidget);
+    expect(find.text('Alex Student'), findsNWidgets(2));
+    expect(find.byType(CircleAvatar), findsOneWidget);
+    expect(find.text('Student Account'), findsOneWidget);
+    expect(find.text('Account Information'), findsOneWidget);
+    expect(find.text('Personal Details'), findsOneWidget);
     expect(find.text('alex@example.com'), findsOneWidget);
     expect(find.text('Student'), findsOneWidget);
     expect(find.byKey(const ValueKey('student-visa-status')), findsOneWidget);
@@ -116,12 +120,15 @@ void main() {
     expect(find.text('Student'), findsOneWidget);
   });
 
-  testWidgets('does not expose role as editable or include it in updates', (
+  testWidgets('keeps all three account values read-only and out of updates', (
     tester,
   ) async {
     final service = _FakeStudentProfileService(Future.value(studentProfile));
     await _pumpProfile(tester, service);
-    expect(find.text('Account type'), findsOneWidget);
+    expect(find.text('Full Name'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Account Type'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline), findsNWidgets(3));
     expect(find.text('Student'), findsOneWidget);
     expect(find.byType(TextFormField), findsNWidgets(2));
 
@@ -159,23 +166,41 @@ void main() {
     expect(find.text('Retry'), findsOneWidget);
   });
 
-  testWidgets('explains permission denied when saving', (tester) async {
+  testWidgets('disables repeat saves and shows permission errors', (
+    tester,
+  ) async {
+    final pendingSave = Completer<void>();
     final service = _FakeStudentProfileService(
       Future.value(studentProfile),
-      onSave: () async {
-        throw FirebaseException(
-          plugin: 'cloud_firestore',
-          code: 'permission-denied',
-        );
-      },
+      onSave: () => pendingSave.future,
     );
     await _pumpProfile(tester, service);
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('save-student-profile')),
     );
-    await tester.tap(find.byKey(const ValueKey('save-student-profile')));
+    final save = find.byKey(const ValueKey('save-student-profile'));
+    await tester.tap(save);
+    await tester.pump();
+
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(
+      tester.widgetList<TextFormField>(find.byType(TextFormField)),
+      everyElement(
+        isA<TextFormField>().having((field) => field.enabled, 'enabled', false),
+      ),
+    );
+    await tester.tap(save);
+    expect(service.saveCalls, 1);
+    expect(find.text('Profile updated successfully.'), findsNothing);
+
+    pendingSave.completeError(
+      FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+    );
     await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+    expect(find.text('Profile updated successfully.'), findsNothing);
 
     expect(
       find.text(
@@ -185,25 +210,79 @@ void main() {
     );
   });
 
-  testWidgets('dashboard My Profile card opens the profile screen', (
+  for (final size in [const Size(390, 844), const Size(320, 568)]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets(
+        'profile fits at ${size.width} × ${size.height} with ${scale}x text',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = size;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+          final service = _FakeStudentProfileService(
+            Future.value(studentProfile),
+          );
+          await _pumpProfile(
+            tester,
+            service,
+            textScaler: TextScaler.linear(scale),
+          );
+          expect(find.text('Student Account').hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          final languages = find.byKey(const ValueKey('student-languages'));
+          final save = find.byKey(const ValueKey('save-student-profile'));
+          await tester.ensureVisible(languages);
+          await tester.enterText(languages, 'English,');
+          await tester.ensureVisible(save);
+          await tester.tap(save);
+          await tester.pumpAndSettle();
+
+          final error = find.text(
+            'Enter a language for each comma-separated value.',
+          );
+          await tester.ensureVisible(error);
+          expect(error.hitTestable(), findsOneWidget);
+          expect(service.saveCalls, 0);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
+  testWidgets('profile back returns to the dashboard and Search Jobs opens', (
     tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: StudentDashboardScreen()));
 
-    await tester.ensureVisible(find.text('My Profile'));
-    await tester.tap(find.text('My Profile'));
+    await tester.tap(find.byTooltip('My Profile'));
     await tester.pumpAndSettle();
 
     expect(find.text('Could not load profile'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StudentProfileScreen), findsNothing);
+    await tester.tap(find.text('Search Jobs'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(AppBar, 'Search Jobs'), findsOneWidget);
   });
 }
 
 Future<void> _pumpProfile(
   WidgetTester tester,
-  StudentProfileService service,
-) async {
+  StudentProfileService service, {
+  TextScaler textScaler = TextScaler.noScaling,
+}) async {
   await tester.pumpWidget(
-    MaterialApp(home: StudentProfileScreen(profileService: service)),
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+        child: child!,
+      ),
+      home: StudentProfileScreen(profileService: service),
+    ),
   );
   await tester.pumpAndSettle();
 }
