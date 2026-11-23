@@ -196,11 +196,43 @@ void main() {
 
     expect(find.text('Job Details'), findsOneWidget);
     expect(find.text('Friendly and reliable.'), findsOneWidget);
-    expect(find.text('employer-1'), findsOneWidget);
+    expect(find.text('Employer'), findsOneWidget);
+    expect(find.text('Employer name unavailable'), findsOneWidget);
+    expect(find.text('Employer ID'), findsNothing);
+    expect(find.text('employer-1'), findsNothing);
     expect(find.text('Work type'), findsOneWidget);
     expect(find.text('Schedule'), findsOneWidget);
     expect(find.text('Weekdays'), findsOneWidget);
     expect(find.text('Not available'), findsOneWidget);
+  });
+
+  testWidgets('job details show the saved employer name instead of a UID', (
+    tester,
+  ) async {
+    const namedJob = StudentJobListing(
+      id: 'named-job',
+      title: 'Cafe Assistant',
+      description: 'Help customers.',
+      location: 'Seoul',
+      requirements: 'Experience preferred.',
+      employerId: 'private-employer-id',
+      employerDisplayName: 'PalliJob Cafe',
+      createdAt: null,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentJobDetailsScreen(
+          job: namedJob,
+          applicationService: _FakeJobApplicationService(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Employer'), findsOneWidget);
+    expect(find.text('PalliJob Cafe'), findsOneWidget);
+    expect(find.text('Employer name unavailable'), findsNothing);
+    expect(find.text('private-employer-id'), findsNothing);
   });
 
   testWidgets(

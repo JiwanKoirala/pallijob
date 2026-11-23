@@ -15,6 +15,7 @@ void main() {
     location: 'Seoul',
     requirements: 'Friendly and reliable.',
     employerId: 'employer-1',
+    employerDisplayName: '팔리잡 카페',
     createdAt: null,
     hourlyWage: 12000,
     visaRequirements: ['D-2', 'D-4'],
@@ -76,7 +77,11 @@ void main() {
     expect(find.text('고용주가 명시한 지원 가능 비자 유형'), findsOneWidget);
     expect(find.text('취업 허가 여부는 별도로 확인해 주세요.'), findsOneWidget);
     expect(find.text('Friendly and reliable.'), findsOneWidget);
-    expect(find.text('employer-1'), findsOneWidget);
+    expect(find.text('고용주'), findsOneWidget);
+    expect(find.text('팔리잡 카페'), findsOneWidget);
+    expect(find.text('고용주 이름 정보 없음'), findsNothing);
+    expect(find.text('고용주 ID'), findsNothing);
+    expect(find.text('employer-1'), findsNothing);
     expect(find.text('Apply for Job'), findsNothing);
     expect(find.text('Check Visa Eligibility'), findsNothing);
   });

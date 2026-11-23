@@ -664,6 +664,7 @@ class StudentJobListing {
     required this.requirements,
     required this.employerId,
     required this.createdAt,
+    this.employerDisplayName,
     this.workType,
     this.schedule,
     this.hourlyWage,
@@ -682,6 +683,7 @@ class StudentJobListing {
       location: _readText(data, 'location'),
       requirements: _readText(data, 'requirements'),
       employerId: _readText(data, 'employerId'),
+      employerDisplayName: readEmployerDisplayName(data['employerDisplayName']),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       workType: _readOptionalText(data, 'workType'),
       schedule: _readOptionalText(data, 'schedule'),
@@ -696,6 +698,7 @@ class StudentJobListing {
   final String location;
   final String requirements;
   final String employerId;
+  final String? employerDisplayName;
   final DateTime? createdAt;
   final String? workType;
   final String? schedule;
@@ -932,11 +935,13 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
                       ),
                       const SizedBox(height: 16),
                       _JobDetailSection(
-                        title: strings.text(
-                          english: 'Employer ID',
-                          korean: '고용주 ID',
-                        ),
-                        content: widget.job.employerId,
+                        title: strings.text(english: 'Employer', korean: '고용주'),
+                        content:
+                            widget.job.employerDisplayName ??
+                            strings.text(
+                              english: 'Employer name unavailable',
+                              korean: '고용주 이름 정보 없음',
+                            ),
                       ),
                       const SizedBox(height: 16),
                       _JobDetailSection(

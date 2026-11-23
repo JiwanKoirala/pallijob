@@ -43,8 +43,17 @@ try {
   await environment.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await Promise.all([
-      setDoc(doc(db, 'users/employer-a'), { role: 'employer' }),
-      setDoc(doc(db, 'users/employer-b'), { role: 'employer' }),
+      setDoc(doc(db, 'users/employer-a'), {
+        role: 'employer',
+        companyName: '\u3000PalliJob Cafe\u00a0',
+        businessName: 'Legacy Cafe',
+        email: 'private@example.test',
+      }),
+      setDoc(doc(db, 'users/employer-b'), {
+        role: 'employer',
+        companyName: '\u3000\u00a0',
+        businessName: '\t부산 카페\n',
+      }),
       setDoc(doc(db, 'users/student-a'), { role: 'student' }),
       setDoc(doc(db, 'users/student-b'), { role: 'student' }),
       setDoc(doc(db, 'users/student-new'), { role: 'student' }),
@@ -138,6 +147,59 @@ try {
   const studentAtomic = environment.authenticatedContext('student-atomic').firestore();
   const signedOut = environment.unauthenticatedContext().firestore();
 
+  const namedJob = doc(employerA, 'jobs/employer-company-name');
+  const jobNameFixture = (employerId) => ({
+    title: 'Cafe listing',
+    description: 'Help customers.',
+    location: 'Seoul',
+    requirements: 'Experience preferred.',
+    employerId,
+    createdAt: serverTimestamp(),
+  });
+  for (const invalidName of [
+    'Forged Cafe', 'Legacy Cafe', 'PalliJob Cafe ', 'private@example.test',
+    'employer-a', '', ' ', 42, null, 'a'.repeat(101),
+  ]) {
+    await assertFails(setDoc(namedJob, {
+      ...jobNameFixture('employer-a'),
+      employerDisplayName: invalidName,
+    }));
+  }
+  await assertSucceeds(setDoc(namedJob, {
+    ...jobNameFixture('employer-a'),
+    employerDisplayName: 'PalliJob Cafe',
+  }));
+  const fallbackJob = doc(employerB, 'jobs/employer-business-name');
+  await assertSucceeds(setDoc(fallbackJob, {
+    ...jobNameFixture('employer-b'),
+    employerDisplayName: '부산 카페',
+  }));
+
+  const employerBProfile = doc(employerB, 'users/employer-b');
+  const boundsJob = doc(employerB, 'jobs/employer-name-bounds');
+  const maxName = '가'.repeat(100);
+  await assertSucceeds(updateDoc(employerBProfile, { companyName: maxName }));
+  await assertSucceeds(setDoc(boundsJob, {
+    ...jobNameFixture('employer-b'),
+    employerDisplayName: maxName,
+  }));
+  const oversizedName = maxName + '가';
+  await assertSucceeds(updateDoc(employerBProfile, { companyName: oversizedName }));
+  await assertFails(setDoc(doc(employerB, 'jobs/employer-name-oversized'), {
+    ...jobNameFixture('employer-b'),
+    employerDisplayName: oversizedName,
+  }));
+
+  await assertFails(updateDoc(namedJob, { employerDisplayName: 'Legacy Cafe' }));
+  await assertFails(updateDoc(namedJob, { employerDisplayName: deleteField() }));
+  await assertSucceeds(updateDoc(namedJob, { location: 'Busan' }));
+  for (const [id, name] of [['employer-company-name', 'PalliJob Cafe'], ['employer-business-name', '부산 카페']]) {
+    const snapshot = await assertSucceeds(getDoc(doc(studentA, 'jobs', id)));
+    assert.equal(snapshot.data().employerDisplayName, name);
+  }
+  await assertFails(getDoc(doc(studentA, 'users/employer-a')));
+  await assertFails(getDoc(doc(employerA, 'users/student-a')));
+
   const legacyJobWrite = doc(employerA, 'jobs/legacy-job-write');
   await assertSucceeds(
     setDoc(legacyJobWrite, {
@@ -149,6 +211,9 @@ try {
       createdAt: serverTimestamp(),
     }),
   );
+  const legacyJobSnapshot = await assertSucceeds(getDoc(doc(studentA, legacyJobWrite.path)));
+  assert.equal('employerDisplayName' in legacyJobSnapshot.data(), false);
+  await assertFails(updateDoc(legacyJobWrite, { employerDisplayName: 'PalliJob Cafe' }));
   const typedJobWrite = doc(employerA, 'jobs/typed-job-write');
   await assertSucceeds(
     setDoc(typedJobWrite, {
@@ -1377,6 +1442,7 @@ try {
   }
 
   console.log('PASS employer application GET and LIST require verifiedEmployerId and an employer profile');
+  console.log('PASS job employer names match the profile source, remain immutable, and preserve profile privacy');
   console.log('PASS job work types and schedules are optional for legacy writes and validated for authorized employer writes');
   console.log('PASS Employer B cannot read Employer A applications');
   console.log('PASS unrelated students and signed-out users cannot list others’ applications');

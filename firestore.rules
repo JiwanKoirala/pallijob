@@ -218,6 +218,21 @@ service cloud.firestore {
             && data.visaRequirements.toSet().size() == data.visaRequirements.size());
       }
 
+      function normalizedEmployerName(value) {
+        let spaces = '[\\x{0009}-\\x{000D}\\x{0085}\\x{FEFF}\\p{Z}]+';
+        return value is string
+          ? value.replace('^' + spaces + '|' + spaces + '$', '')
+          : '';
+      }
+
+      function employerNameMatchesProfile(name) {
+        let profile = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        let company = normalizedEmployerName(profile.get('companyName', null));
+        let business = normalizedEmployerName(profile.get('businessName', null));
+        return name is string && name.matches('(?s).{1,100}')
+          && name == (company.matches('(?s).{1,100}') ? company : business);
+      }
+
       // Students and employers with a valid profile can view job listings.
       allow read: if request.auth != null
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
@@ -247,12 +262,15 @@ service cloud.firestore {
           'workType',
           'schedule',
           'hourlyWage',
-          'visaRequirements'
+          'visaRequirements',
+          'employerDisplayName'
         ])
         && validWorkTypeIfProvided(request.resource.data)
         && validScheduleIfProvided(request.resource.data)
         && validHourlyWageIfProvided(request.resource.data)
         && validVisaRequirementsIfProvided(request.resource.data)
+        && (!('employerDisplayName' in request.resource.data)
+          || employerNameMatchesProfile(request.resource.data.employerDisplayName))
         && request.resource.data.employerId ==
            request.auth.uid
         && request.resource.data.createdAt ==

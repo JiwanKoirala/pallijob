@@ -2,8 +2,36 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/employer/post_job_screen.dart';
+import 'package:pallijob/screens/job_posting_terms.dart';
 
 void main() {
+  test('selects and trims a bounded employer name from the profile', () {
+    expect(
+      employerDisplayNameFromProfile({
+        'companyName': '\u3000PalliJob Cafe\u00a0',
+        'businessName': 'Legacy Cafe',
+      }),
+      'PalliJob Cafe',
+    );
+    expect(
+      employerDisplayNameFromProfile({
+        'companyName': '  ',
+        'businessName': '\t부산 카페\n',
+      }),
+      '부산 카페',
+    );
+    expect(
+      employerDisplayNameFromProfile({
+        'companyName': '가' * 101,
+        'businessName': 42,
+        'email': 'private@example.test',
+        'uid': 'private-id',
+      }),
+      isNull,
+    );
+    expect(readEmployerDisplayName('가' * 100), '가' * 100);
+  });
+
   testWidgets('posting dashboard card opens the Korean posting form', (
     tester,
   ) async {

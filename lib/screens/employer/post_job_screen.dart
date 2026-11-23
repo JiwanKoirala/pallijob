@@ -324,7 +324,8 @@ class _PostJobScreenState extends State<PostJobScreen> {
         .doc(user.uid)
         .get();
     if (!mounted) return false;
-    if (!profile.exists || profile.data()?['role'] != 'employer') {
+    final profileData = profile.data();
+    if (profileData == null || profileData['role'] != 'employer') {
       _showMessage('인증된 고용주 계정만 채용 공고를 등록할 수 있습니다.');
       return false;
     }
@@ -333,9 +334,11 @@ class _PostJobScreenState extends State<PostJobScreen> {
       return false;
     }
 
+    final employerDisplayName = employerDisplayNameFromProfile(profileData);
     await FirebaseFirestore.instance.collection('jobs').add({
       ...fields,
       'employerId': user.uid,
+      'employerDisplayName': ?employerDisplayName,
       'createdAt': FieldValue.serverTimestamp(),
     });
     return true;
