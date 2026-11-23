@@ -5,6 +5,7 @@ import 'package:pallijob/screens/notifications/in_app_notification_service.dart'
 import 'package:pallijob/screens/notifications/in_app_notifications_screen.dart';
 import 'package:pallijob/screens/student/job_posting_terms_summary.dart';
 import 'package:pallijob/screens/student/student_applications_screen.dart';
+import 'package:pallijob/screens/student/student_interview_prep_screen.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
 import 'package:pallijob/screens/student/student_profile_screen.dart';
 import 'package:pallijob/screens/student/student_work_information_screen.dart';
@@ -116,6 +117,12 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                           return ListView(
                             padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
                             children: [
+                              const SizedBox(height: 8),
+                              _InterviewPrepCard(
+                                onTap: () =>
+                                    _open(const StudentInterviewPrepScreen()),
+                              ),
+                              const SizedBox(height: 8),
                               Row(
                                 children: [
                                   Expanded(
@@ -268,6 +275,110 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
     Navigator.of(context).pushAndRemoveUntil<void>(
       MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
       (_) => false,
+    );
+  }
+}
+
+class _InterviewPrepCard extends StatelessWidget {
+  const _InterviewPrepCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      color: _iconBackground,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFD5E7D9)),
+      ),
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: Icon(
+                          Icons.record_voice_over_outlined,
+                          color: _actionColor,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'LEARN & PRACTICE',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: _actionColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Interview Prep',
+                            style: textTheme.titleMedium?.copyWith(
+                              color: _headingColor,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Practice Korean questions and answers for part-time jobs.',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: const Color(0xFF536359),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Start Practicing',
+                        style: textTheme.labelLarge?.copyWith(
+                          color: _actionColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(
+                      Icons.arrow_forward_rounded,
+                      color: _actionColor,
+                      size: 16,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

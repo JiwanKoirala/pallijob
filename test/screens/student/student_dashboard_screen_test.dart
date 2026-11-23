@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/screens/auth/welcome_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
+import 'package:pallijob/screens/student/student_interview_prep_screen.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
 
 StudentJobListing _job(int number, {bool legacy = false}) {
@@ -35,10 +36,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.bySemanticsLabel('Loading jobs'), findsNothing);
-    expect(
-      tester.getTopLeft(find.text('Job 1')).dy,
-      lessThan(tester.getTopLeft(find.text('Job 2')).dy),
-    );
+    final scrollable = find.byType(Scrollable);
+    final position = tester.state<ScrollableState>(scrollable).position;
+    final firstJob = find.text('Job 1');
+    await tester.scrollUntilVisible(firstJob, 100);
+    await tester.pumpAndSettle();
+    final firstJobOffset = tester.getTopLeft(firstJob).dy + position.pixels;
     final firstCard = find.widgetWithText(Card, 'Job 1');
     expect(find.text('₩12,000/hr'), findsOneWidget);
     expect(find.text('D-2'), findsOneWidget);
@@ -55,6 +58,13 @@ void main() {
       find.descendant(of: firstCard, matching: find.text('Weekends')),
       findsOneWidget,
     );
+    final secondJob = find.text('Job 2');
+    await tester.scrollUntilVisible(secondJob, 100);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(secondJob).dy + position.pixels,
+      greaterThan(firstJobOffset),
+    );
     expect(
       find.descendant(
         of: find.widgetWithText(Card, 'Job 2'),
@@ -63,13 +73,11 @@ void main() {
       findsNothing,
     );
 
-    final scrollable = find.byType(Scrollable);
     await tester.scrollUntilVisible(
       find.text('Job 4'),
       100,
       scrollable: scrollable,
     );
-    final position = tester.state<ScrollableState>(scrollable).position;
     position.jumpTo(position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(find.text('Job 4').hitTestable(), findsOneWidget);
@@ -78,7 +86,10 @@ void main() {
 
     jobs.add([_job(0), _job(1)]);
     await tester.pumpAndSettle();
-    expect(find.text('Job 0').hitTestable(), findsOneWidget);
+    final newestJob = find.text('Job 0');
+    await tester.scrollUntilVisible(newestJob, 100);
+    await tester.pumpAndSettle();
+    expect(newestJob.hitTestable(), findsOneWidget);
     expect(find.text('Job 4'), findsNothing);
   });
 
@@ -103,6 +114,43 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Job 1'), findsOneWidget);
+  });
+
+  testWidgets('Interview Prep opens from Home and back restores the job feed', (
+    tester,
+  ) async {
+    await _pumpDashboard(tester, jobs: Stream.value([_job(1)]));
+    await tester.pumpAndSettle();
+
+    final card = find.widgetWithText(Card, 'Interview Prep');
+    final search = find.widgetWithText(FilledButton, 'Search Jobs');
+    final latestJobs = find.text('Latest Jobs');
+    expect(
+      tester.getRect(card).top,
+      greaterThan(tester.getRect(search).bottom),
+    );
+    expect(
+      tester.getRect(card).bottom,
+      lessThan(tester.getRect(latestJobs).top),
+    );
+    expect(tester.getSize(card).width, tester.getSize(search).width);
+    expect(find.text('LEARN & PRACTICE'), findsOneWidget);
+    expect(
+      find.text('Practice Korean questions and answers for part-time jobs.'),
+      findsOneWidget,
+    );
+    final action = find.text('Start Practicing');
+    expect(action.hitTestable(), findsOneWidget);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.byType(StudentInterviewPrepScreen), findsOneWidget);
+    expect(find.text('Choose a job category'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Job 1').hitTestable(), findsOneWidget);
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(find.text('Search Jobs').hitTestable(), findsOneWidget);
   });
 
   testWidgets('shows empty and stream error states', (tester) async {
@@ -200,7 +248,13 @@ void main() {
       expect(tester.getSize(search).width, size.width - 32);
       expect(find.byTooltip('Log out').hitTestable(), findsOneWidget);
       expect(find.byTooltip('My Profile').hitTestable(), findsOneWidget);
-      expect(firstJob.hitTestable(), findsOneWidget);
+      final card = find.widgetWithText(Card, 'Interview Prep');
+      expect(find.text('Interview Prep').hitTestable(), findsOneWidget);
+      expect(tester.getSize(card).width, tester.getSize(search).width);
+      final startPracticing = find.text('Start Practicing');
+      await tester.scrollUntilVisible(startPracticing, 100);
+      await tester.pumpAndSettle();
+      expect(startPracticing.hitTestable(), findsOneWidget);
       expect(find.byType(NavigationDestination), findsNWidgets(4));
       expect(find.text('Messages'), findsNothing);
       expect(tester.getBottomLeft(bar).dy, size.height);
@@ -209,6 +263,10 @@ void main() {
       final scrollPosition = tester
           .state<ScrollableState>(find.byType(Scrollable))
           .position;
+
+      await tester.scrollUntilVisible(firstJob, 100);
+      await tester.pumpAndSettle();
+      expect(firstJob.hitTestable(), findsOneWidget);
 
       final lastJob = find.text('Job 4');
       await tester.scrollUntilVisible(
