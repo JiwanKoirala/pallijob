@@ -14,9 +14,13 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
@@ -147,6 +151,388 @@ try {
   const studentNew = environment.authenticatedContext('student-new').firestore();
   const studentAtomic = environment.authenticatedContext('student-atomic').firestore();
   const signedOut = environment.unauthenticatedContext().firestore();
+
+  const postsPath = 'communityPosts';
+  const studentPost = doc(studentA, postsPath, 'A'.repeat(20));
+  const hiddenPostId = 'H'.repeat(20);
+  const deletedPostId = 'D'.repeat(20);
+  const otherPostId = 'B'.repeat(20);
+  const newPost = {
+    authorUid: 'student-a',
+    category: 'general',
+    title: 'A student question',
+    body: 'First line.\nSecond line.',
+    createdAt: serverTimestamp(),
+    state: 'visible',
+  };
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const [id, state] of [[hiddenPostId, 'hidden'], [deletedPostId, 'deleted'], [otherPostId, 'visible']]) {
+      await setDoc(doc(db, postsPath, id), {
+        ...newPost,
+        authorUid: 'student-b',
+        category: 'korean_life',
+        state,
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+      });
+    }
+  });
+  const noProfile = environment.authenticatedContext('community-missing-profile').firestore();
+  const newestPosts = (db, ...constraints) => query(
+    collection(db, postsPath),
+    where('state', '==', 'visible'),
+    orderBy('createdAt', 'desc'),
+    ...constraints,
+  );
+  for (const [db, uid] of [[employerA, 'employer-a'], [signedOut, 'student-a'], [noProfile, 'community-missing-profile']]) {
+    await assertFails(setDoc(doc(db, studentPost.path), { ...newPost, authorUid: uid }));
+    await assertFails(getDoc(doc(db, postsPath, otherPostId)));
+    await assertFails(getDocs(newestPosts(db, limit(20))));
+  }
+  for (const invalid of [
+    { authorUid: 'student-b' },
+    { category: 'fake_category' },
+    { title: ' ' },
+    { title: '한'.repeat(121) },
+    { title: ' Leading space' },
+    { body: 5 },
+    { body: '한'.repeat(2001) },
+    { body: '\u3000\n' },
+    { createdAt: new Date(0) },
+    { state: 'hidden' },
+    { moderator: true },
+    { displayName: 'Another person' },
+  ]) {
+    await assertFails(setDoc(studentPost, { ...newPost, ...invalid }));
+  }
+  const { body: omittedBody, ...missingBody } = newPost;
+  await assertFails(setDoc(studentPost, missingBody));
+  await assertFails(setDoc(doc(studentA, postsPath, 'invalid-id'), newPost));
+  await assertSucceeds(setDoc(studentPost, { ...newPost, title: '한'.repeat(120), body: '한'.repeat(2000) }));
+  const storedPost = await assertSucceeds(getDoc(doc(studentB, studentPost.path)));
+  assert.equal(storedPost.data().authorUid, 'student-a');
+  assert.equal(storedPost.data().body.length, 2000);
+  await assertFails(getDoc(doc(studentA, postsPath, hiddenPostId)));
+  await assertFails(getDoc(doc(studentB, postsPath, deletedPostId)));
+  await assertFails(getDocs(newestPosts(studentA)));
+  await assertFails(getDocs(newestPosts(studentA, limit(21))));
+  await assertFails(getDocs(query(collection(studentA, postsPath), limit(20))));
+  await assertFails(getDocs(query(collection(studentA, postsPath), where('state', '==', 'hidden'), limit(20))));
+  const firstPostPage = await assertSucceeds(getDocs(newestPosts(studentA, limit(1))));
+  assert.deepEqual(firstPostPage.docs.map((post) => post.id), [studentPost.id]);
+  const nextPostPage = await assertSucceeds(getDocs(newestPosts(studentA, startAfter(firstPostPage.docs[0]), limit(1))));
+  assert.deepEqual(nextPostPage.docs.map((post) => post.id), [otherPostId]);
+  const koreanLife = await assertSucceeds(getDocs(newestPosts(
+    studentA, where('category', '==', 'korean_life'), limit(20),
+  )));
+  assert.deepEqual(koreanLife.docs.map((post) => post.id), [otherPostId]);
+  await assertFails(updateDoc(studentPost, { title: 'Edited' }));
+  await assertFails(updateDoc(studentPost, { state: 'hidden' }));
+  await assertFails(deleteDoc(studentPost));
+  await assertFails(updateDoc(doc(studentB, studentPost.path), { title: 'Edited by another student' }));
+  await assertFails(deleteDoc(doc(studentB, studentPost.path)));
+  await assertFails(getDoc(doc(studentB, 'users/student-a')));
+  console.log('PASS Community student-only post creation, validation, pagination, and visibility');
+
+  const commentCollection = 'communityComments';
+  const firstCommentId = 'C'.repeat(20);
+  const secondCommentId = 'E'.repeat(20);
+  const threadId = studentPost.id;
+  const commentRef = (db, postId, commentId = firstCommentId) =>
+    doc(db, postsPath, postId, commentCollection, commentId);
+  const commentPage = (db, postId, ...constraints) => query(
+    collection(db, postsPath, postId, commentCollection),
+    where('state', '==', 'visible'),
+    orderBy('createdAt', 'desc'),
+    ...constraints,
+  );
+  const newComment = {
+    authorUid: 'student-b',
+    createdAt: serverTimestamp(),
+    body: 'A student response',
+    state: 'visible',
+  };
+  const secondComment = commentRef(studentB, threadId, secondCommentId);
+  const firstComment = commentRef(studentB, threadId);
+  const missingPostId = 'M'.repeat(20);
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const postId of [hiddenPostId, deletedPostId, missingPostId]) {
+      await setDoc(commentRef(db, postId), {
+        ...newComment,
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+      });
+    }
+    await setDoc(commentRef(db, threadId, secondCommentId), {
+      ...newComment,
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+    });
+  });
+  for (const [db, uid] of [[employerA, 'employer-a'], [signedOut, 'student-b'], [noProfile, 'community-missing-profile']]) {
+    await assertFails(getDoc(commentRef(db, threadId, secondCommentId)));
+    await assertFails(getDocs(commentPage(db, threadId, limit(20))));
+    await assertFails(setDoc(commentRef(db, threadId), { ...newComment, authorUid: uid }));
+  }
+  for (const state of ['hidden', 'deleted']) {
+    await assertFails(setDoc(firstComment, { ...newComment, state }));
+  }
+  for (const fields of [
+    { authorUid: 'student-a' },
+    { createdAt: new Date(0) },
+    { body: '한'.repeat(1001) },
+    { body: ['invalid'] },
+    { body: '\u3000\n' },
+    { body: 'Trailing space ' },
+    { moderator: true },
+  ]) {
+    await assertFails(setDoc(firstComment, { ...newComment, ...fields }));
+  }
+  await assertFails(setDoc(commentRef(studentB, threadId, 'invalid-id'), newComment));
+  for (const postId of [hiddenPostId, deletedPostId, missingPostId]) {
+    await assertFails(getDoc(commentRef(studentA, postId)));
+    await assertFails(getDocs(commentPage(studentA, postId, limit(20))));
+    await assertFails(setDoc(commentRef(studentB, postId, secondCommentId), newComment));
+  }
+  await assertSucceeds(setDoc(firstComment, { ...newComment, body: '한'.repeat(1000) }));
+  assert.equal((await assertSucceeds(getDoc(commentRef(studentA, threadId)))).data().body.length, 1000);
+  const firstCommentPage = await assertSucceeds(getDocs(commentPage(studentA, threadId, limit(1))));
+  assert.deepEqual(firstCommentPage.docs.map((item) => item.id), [firstCommentId]);
+  const nextCommentPage = await assertSucceeds(getDocs(commentPage(studentA, threadId, startAfter(firstCommentPage.docs[0]), limit(1))));
+  assert.deepEqual(nextCommentPage.docs.map((item) => item.id), [secondCommentId]);
+  await assertFails(getDocs(commentPage(studentA, threadId)));
+  await assertFails(getDocs(commentPage(studentA, threadId, limit(21))));
+  await assertFails(getDocs(query(collection(studentA, postsPath, threadId, commentCollection), limit(20))));
+  await assertFails(getDocs(query(collectionGroup(studentA, commentCollection), where('state', '==', 'visible'), limit(20))));
+
+  const removeComment = { state: 'deleted', body: deleteField() };
+  await assertFails(updateDoc(commentRef(studentA, threadId), removeComment));
+  await assertFails(updateDoc(firstComment, { state: 'deleted' }));
+  await assertFails(updateDoc(firstComment, { body: 'Edited' }));
+  await assertFails(updateDoc(firstComment, { ...removeComment, createdAt: serverTimestamp() }));
+  await assertFails(updateDoc(firstComment, { ...removeComment, authorUid: 'student-a' }));
+  await assertFails(deleteDoc(firstComment));
+  await assertSucceeds(updateDoc(firstComment, removeComment));
+  await assertFails(getDoc(firstComment));
+  await assertFails(setDoc(firstComment, newComment));
+  await assertFails(updateDoc(firstComment, { state: 'visible', body: 'Restored' }));
+  assert.deepEqual((await assertSucceeds(getDocs(commentPage(studentA, threadId, limit(20))))).docs.map((item) => item.id), [secondCommentId]);
+
+  const removePost = { state: 'deleted', title: deleteField(), body: deleteField() };
+  await assertFails(updateDoc(doc(studentB, studentPost.path), removePost));
+  await assertFails(updateDoc(studentPost, { state: 'deleted', title: deleteField() }));
+  for (const fields of [
+    { authorUid: 'student-b' },
+    { createdAt: serverTimestamp() },
+    { category: 'korean_life' },
+    { moderator: true },
+  ]) {
+    await assertFails(updateDoc(studentPost, { ...removePost, ...fields }));
+  }
+
+  const racedComment = commentRef(studentA, threadId, 'R'.repeat(20));
+  const race = writeBatch(studentA);
+  race.update(studentPost, removePost);
+  race.set(racedComment, { ...newComment, authorUid: 'student-a' });
+  await assertFails(race.commit());
+  assert.equal((await assertSucceeds(getDoc(studentPost))).data().state, 'visible');
+
+  // A viewer already listening to the post must lose access after tombstoning.
+  const viewerPost = doc(studentB, studentPost.path);
+  let stopWatching;
+  let markWatching;
+  let failWatching;
+  const watching = new Promise((resolve, reject) => {
+    markWatching = resolve;
+    failWatching = reject;
+  });
+  let markUnavailable;
+  const unavailable = new Promise((resolve) => { markUnavailable = resolve; });
+  stopWatching = onSnapshot(viewerPost, (snapshot) => {
+    if (snapshot.data()?.state === 'visible') markWatching();
+    else markUnavailable('unexpected-read');
+  }, (error) => {
+    failWatching(error);
+    markUnavailable(error.code);
+  });
+  const timeout = setTimeout(() => {
+    failWatching(new Error('Timed out starting post listener'));
+    markUnavailable('timeout');
+  }, 5000);
+  try {
+    await watching;
+    await assertSucceeds(updateDoc(studentPost, removePost));
+    assert.equal(await unavailable, 'permission-denied');
+  } finally {
+    clearTimeout(timeout);
+    stopWatching();
+  }
+
+  await assertFails(getDoc(studentPost));
+  await assertFails(getDoc(secondComment));
+  await assertFails(getDocs(commentPage(studentA, threadId, limit(20))));
+  await assertFails(setDoc(racedComment, { ...newComment, authorUid: 'student-a' }));
+  await assertFails(updateDoc(secondComment, removeComment));
+  await assertFails(setDoc(studentPost, newPost));
+  await assertFails(updateDoc(studentPost, { state: 'visible', title: 'Restored', body: 'Restored' }));
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    const post = (await getDoc(doc(db, studentPost.path))).data();
+    assert.deepEqual(Object.keys(post).sort(), ['authorUid', 'category', 'createdAt', 'state']);
+    assert.equal(post.authorUid, 'student-a');
+    assert.equal(post.category, 'general');
+    assert.equal(post.state, 'deleted');
+    assert.ok(post.createdAt.isEqual(storedPost.data().createdAt));
+    const comment = (await getDoc(doc(db, firstComment.path))).data();
+    assert.deepEqual(Object.keys(comment).sort(), ['authorUid', 'createdAt', 'state']);
+    assert.equal(comment.authorUid, 'student-b');
+    assert.equal(comment.state, 'deleted');
+    assert.equal((await getDoc(doc(db, racedComment.path))).exists(), false);
+  });
+  console.log('PASS Community comments, parent visibility, listener revocation, and author tombstones');
+
+  const reportPostId = 'P'.repeat(20);
+  const reportOtherPostId = 'Q'.repeat(20);
+  const reportVisibleCommentId = 'V'.repeat(20);
+  const reportHiddenCommentId = 'I'.repeat(20);
+  const reportDeletedCommentId = 'J'.repeat(20);
+  const reportsPath = 'communityReports';
+  const targetKey = (postId, commentId) => commentId
+    ? 'c_' + postId + '_' + commentId
+    : 'p_' + postId;
+  const receiptRef = (db, uid, key) =>
+    doc(db, 'communityReportReceipts', uid, 'targets', key);
+  const reportPayload = (uid, postId, commentId) => ({
+    reporterUid: uid,
+    targetType: commentId ? 'comment' : 'post',
+    postId,
+    ...(commentId ? { commentId } : {}),
+    reason: 'harassment',
+    createdAt: serverTimestamp(),
+    reviewState: 'pending',
+  });
+  function reportBatch(db, uid, postId, commentId, overrides = {}, idOverride) {
+    const key = targetKey(postId, commentId);
+    const batch = writeBatch(db);
+    batch.set(doc(db, reportsPath, idOverride ?? key + '_' + uid), {
+      ...reportPayload(uid, postId, commentId),
+      ...overrides,
+    });
+    batch.set(receiptRef(db, uid, key), { createdAt: serverTimestamp() });
+    return batch;
+  }
+
+  await assertSucceeds(setDoc(doc(studentA, postsPath, reportPostId), newPost));
+  const otherPost = doc(studentB, postsPath, reportOtherPostId);
+  await assertSucceeds(setDoc(otherPost, { ...newPost, authorUid: 'student-b' }));
+  const reportComment = commentRef(studentB, reportPostId, reportVisibleCommentId);
+  await assertSucceeds(setDoc(reportComment, newComment));
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const [id, state] of [[reportHiddenCommentId, 'hidden'], [reportDeletedCommentId, 'deleted']]) {
+      await setDoc(commentRef(db, reportPostId, id), {
+        ...newComment,
+        createdAt: new Date(0),
+        state,
+      });
+    }
+  });
+
+  for (const [db, uid] of [[employerA, 'employer-a'], [signedOut, 'student-a'], [noProfile, 'community-missing-profile']]) {
+    await assertFails(reportBatch(db, uid, reportPostId).commit());
+  }
+  for (const invalid of [
+    { reporterUid: 'student-a' },
+    { reason: 'fake_reason' },
+    { createdAt: new Date(0) },
+    { targetType: 'profile' },
+    { targetType: 'comment' },
+    { postId: 'invalid-id' },
+    { commentId: reportVisibleCommentId },
+    { reviewState: 'resolved' },
+    { reviewedAt: serverTimestamp() },
+    { moderator: true },
+    { note: '한'.repeat(301) },
+    { note: '' },
+    { note: ' Leading space' },
+    { note: 42 },
+  ]) {
+    await assertFails(reportBatch(studentB, 'student-b', reportPostId, undefined, invalid).commit());
+  }
+  await assertFails(reportBatch(studentB, 'student-b', reportPostId, undefined, {}, 'forged-id').commit());
+  await assertFails(reportBatch(studentA, 'student-a', reportPostId).commit());
+  await assertFails(reportBatch(studentB, 'student-b', reportPostId, reportVisibleCommentId).commit());
+  for (const postId of [missingPostId, hiddenPostId, deletedPostId]) {
+    await assertFails(reportBatch(studentA, 'student-a', postId).commit());
+    await assertFails(reportBatch(studentA, 'student-a', postId, firstCommentId).commit());
+  }
+  for (const commentId of [reportHiddenCommentId, reportDeletedCommentId, missingPostId]) {
+    await assertFails(reportBatch(studentA, 'student-a', reportPostId, commentId).commit());
+  }
+
+  const reportKey = targetKey(reportPostId);
+  const savedReport = doc(studentB, reportsPath, reportKey + '_student-b');
+  const savedReceipt = receiptRef(studentB, 'student-b', reportKey);
+  await assertFails(setDoc(savedReport, reportPayload('student-b', reportPostId)));
+  await assertFails(setDoc(savedReceipt, { createdAt: serverTimestamp() }));
+  assert.equal((await assertSucceeds(getDoc(savedReceipt))).exists(), false);
+  await assertSucceeds(reportBatch(studentB, 'student-b', reportPostId, undefined, { note: '한'.repeat(300) }).commit());
+  assert.deepEqual(Object.keys((await assertSucceeds(getDoc(savedReceipt))).data()), ['createdAt']);
+  await assertFails(reportBatch(studentB, 'student-b', reportPostId).commit());
+  await assertSucceeds(reportBatch(studentNew, 'student-new', reportPostId).commit());
+  for (const db of [studentB, studentA, employerA, signedOut, noProfile]) {
+    await assertFails(getDoc(doc(db, savedReport.path)));
+    await assertFails(getDocs(query(collection(db, reportsPath), limit(20))));
+    await assertFails(updateDoc(doc(db, savedReport.path), { reviewState: 'resolved' }));
+    await assertFails(deleteDoc(doc(db, savedReport.path)));
+    await assertFails(getDocs(query(collection(db, 'communityReportReceipts/student-b/targets'), limit(20))));
+    if (db !== studentB) await assertFails(getDoc(doc(db, savedReceipt.path)));
+  }
+  await assertFails(updateDoc(savedReceipt, { createdAt: serverTimestamp() }));
+  await assertFails(deleteDoc(savedReceipt));
+  await assertFails(getDoc(commentRef(studentA, reportPostId, reportHiddenCommentId)));
+  assert.deepEqual((await assertSucceeds(getDocs(commentPage(studentA, reportPostId, limit(20))))).docs.map((item) => item.id), [reportVisibleCommentId]);
+
+  const reportRace = reportBatch(studentA, 'student-a', reportPostId, reportVisibleCommentId);
+  reportRace.update(doc(studentA, postsPath, reportPostId), removePost);
+  await assertFails(reportRace.commit());
+  assert.equal((await assertSucceeds(getDoc(doc(studentA, postsPath, reportPostId)))).data().state, 'visible');
+  await assertSucceeds(reportBatch(studentA, 'student-a', reportPostId, reportVisibleCommentId, { reason: 'personal_information' }).commit());
+  await assertFails(reportBatch(studentA, 'student-a', reportPostId, reportVisibleCommentId).commit());
+
+  const restrictionPath = 'communityRestrictions/student-a';
+  const restrictedPost = doc(studentA, postsPath, 'X'.repeat(20));
+  const restrictedComment = commentRef(studentA, reportOtherPostId, 'Y'.repeat(20));
+  const ownComment = commentRef(studentA, reportOtherPostId, 'Z'.repeat(20));
+  const reportableComment = { ...newComment, authorUid: 'student-a' };
+  await assertSucceeds(setDoc(ownComment, reportableComment));
+  await environment.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), restrictionPath), {
+      writesPausedUntil: new Date('2099-01-01T00:00:00Z'),
+    });
+  });
+  for (const db of [studentA, studentB, employerA, signedOut]) {
+    const restriction = doc(db, restrictionPath);
+    await assertFails(getDoc(restriction));
+    await assertFails(setDoc(restriction, { writesPausedUntil: new Date(0) }));
+    await assertFails(deleteDoc(restriction));
+  }
+  await assertFails(getDocs(query(collection(studentA, 'communityRestrictions'), limit(20))));
+  await assertFails(setDoc(restrictedPost, newPost));
+  await assertFails(setDoc(restrictedComment, reportableComment));
+  await assertFails(reportBatch(studentA, 'student-a', reportOtherPostId).commit());
+  await assertSucceeds(getDoc(doc(studentA, otherPost.path)));
+  await assertSucceeds(updateDoc(ownComment, removeComment));
+  await assertSucceeds(updateDoc(doc(studentA, postsPath, reportPostId), removePost));
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, restrictionPath), { writesPausedUntil: new Date(0) });
+    assert.equal((await getDoc(doc(db, savedReport.path))).data().reviewState, 'pending');
+    assert.equal((await getDoc(doc(db, otherPost.path))).data().state, 'visible');
+  });
+  await assertSucceeds(setDoc(restrictedPost, newPost));
+  await assertSucceeds(setDoc(restrictedComment, reportableComment));
+  await assertSucceeds(reportBatch(studentA, 'student-a', reportOtherPostId).commit());
+  console.log('PASS Community private reports, receipts, moderation boundaries, and write pauses');
 
   const cvPath = 'users/student-a/studentCv/current';
   const cv = doc(studentA, cvPath);

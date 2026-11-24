@@ -45,6 +45,189 @@ service cloud.firestore {
         && validCvSection(data, 'skillsAndLanguages', '(?s).{1,400}');
     }
 
+    function isCommunityStudent() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student';
+    }
+
+    function validCommunityText(value, lengthPattern) {
+      let spaces = '[\\x{0009}-\\x{000D}\\x{0085}\\x{FEFF}\\p{Z}]';
+      return value is string
+        && value.matches(lengthPattern)
+        && !value.matches('(?s)(' + spaces + '.*|.*' + spaces + ')');
+    }
+
+    function validCommunityId(id) {
+      return id is string && id.matches('^[A-Za-z0-9]{20}$');
+    }
+
+    function communityWritesAllowed() {
+      let path = /databases/$(database)/documents/communityRestrictions/$(request.auth.uid);
+      return !exists(path)
+        || (get(path).data.writesPausedUntil is timestamp
+          && get(path).data.writesPausedUntil <= request.time);
+    }
+
+    function communityTargetKey(data) {
+      return data.targetType == 'post'
+        ? 'p_' + data.postId
+        : 'c_' + data.postId + '_' + data.commentId;
+    }
+
+    function validCommunityTarget(data) {
+      return validCommunityId(data.postId)
+        && ((data.targetType == 'post' && !('commentId' in data))
+          || (data.targetType == 'comment' && validCommunityId(data.commentId)));
+    }
+
+    match /communityReports/{reportId} {
+      function validReport(data) {
+        return data.keys().hasAll([
+            'reporterUid', 'targetType', 'postId', 'reason', 'createdAt', 'reviewState'
+          ])
+          && data.keys().hasOnly([
+            'reporterUid', 'targetType', 'postId', 'commentId', 'reason',
+            'note', 'createdAt', 'reviewState'
+          ])
+          && data.reporterUid == request.auth.uid
+          && validCommunityTarget(data)
+          && data.reason in [
+            'harassment', 'spam', 'scam', 'misinformation', 'personal_information', 'other'
+          ]
+          && (!('note' in data) || validCommunityText(data.note, '(?s).{1,300}'))
+          && data.createdAt == request.time
+          && data.reviewState == 'pending';
+      }
+
+      function visibleReportTarget(data) {
+        let post = /databases/$(database)/documents/communityPosts/$(data.postId);
+        let comment = /databases/$(database)/documents/communityPosts/$(data.postId)/communityComments/$(data.get('commentId', 'unused'));
+        return get(post).data.state == 'visible'
+          && getAfter(post).data.state == 'visible'
+          && (data.targetType == 'post'
+            ? get(post).data.authorUid != request.auth.uid
+            : (get(comment).data.state == 'visible'
+              && getAfter(comment).data.state == 'visible'
+              && get(comment).data.authorUid != request.auth.uid));
+      }
+
+      function createsReportReceipt(key) {
+        let uid = request.auth.uid;
+        let receipt = /databases/$(database)/documents/communityReportReceipts/$(uid)/targets/$(key);
+        return !exists(receipt) && getAfter(receipt).data.createdAt == request.time;
+      }
+
+      allow create: if isCommunityStudent()
+        && communityWritesAllowed()
+        && validReport(request.resource.data)
+        && reportId == communityTargetKey(request.resource.data) + '_' + request.auth.uid
+        && visibleReportTarget(request.resource.data)
+        && createsReportReceipt(communityTargetKey(request.resource.data));
+    }
+
+    match /communityReportReceipts/{uid}/targets/{key} {
+      function createsMatchingReport() {
+        let id = key + '_' + uid;
+        let path = /databases/$(database)/documents/communityReports/$(id);
+        let report = getAfter(path).data;
+        return !exists(path)
+          && report.reporterUid == uid
+          && report.createdAt == request.time
+          && communityTargetKey(report) == key;
+      }
+
+      allow get: if isCommunityStudent() && request.auth.uid == uid;
+      allow create: if isCommunityStudent()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['createdAt'])
+        && request.resource.data.createdAt == request.time
+        && createsMatchingReport();
+    }
+
+    // No client matches grant access to communityRestrictions. Operators use IAM.
+    match /communityPosts/{postId} {
+      function validPost(data) {
+        let keys = ['authorUid', 'category', 'title', 'body', 'createdAt', 'state'];
+        return data.keys().hasAll(keys)
+          && data.keys().hasOnly(keys)
+          && data.authorUid == request.auth.uid
+          && data.category in [
+            'jobs_experiences', 'korean_life', 'language_help',
+            'visa_work_questions', 'general'
+          ]
+          && validCommunityText(data.title, '(?s).{1,120}')
+          && validCommunityText(data.body, '(?s).{1,1000}.{0,1000}')
+          && data.createdAt == request.time
+          && data.state == 'visible';
+      }
+
+      function boundedCommunityQuery() {
+        return request.query.limit > 0
+          && request.query.limit <= 20
+          && (request.query.offset == null || request.query.offset == 0);
+      }
+
+      function authorRemovesContent(textFields) {
+        let old = resource.data;
+        let next = request.resource.data;
+        return isCommunityStudent()
+          && old.authorUid == request.auth.uid
+          && old.state == 'visible'
+          && next.state == 'deleted'
+          && !next.keys().hasAny(textFields)
+          && next.diff(old).affectedKeys().hasOnly(['state'].concat(textFields));
+      }
+
+      allow get: if isCommunityStudent() && resource.data.state == 'visible';
+      allow list: if isCommunityStudent()
+        && resource.data.state == 'visible'
+        && boundedCommunityQuery();
+      allow create: if isCommunityStudent()
+        && communityWritesAllowed()
+        && validCommunityId(postId)
+        && validPost(request.resource.data);
+      allow update: if authorRemovesContent(['title', 'body']);
+
+      match /communityComments/{commentId} {
+        function visibleParent() {
+          return get(/databases/$(database)/documents/communityPosts/$(postId))
+            .data.state == 'visible';
+        }
+
+        function visibleParentAfterWrite() {
+          return getAfter(/databases/$(database)/documents/communityPosts/$(postId))
+            .data.state == 'visible';
+        }
+
+        function validComment(data) {
+          let keys = ['authorUid', 'body', 'createdAt', 'state'];
+          return data.keys().hasAll(keys)
+            && data.keys().hasOnly(keys)
+            && data.authorUid == request.auth.uid
+            && validCommunityText(data.body, '(?s).{1,1000}')
+            && data.createdAt == request.time
+            && data.state == 'visible';
+        }
+
+        allow get: if isCommunityStudent()
+          && visibleParent()
+          && resource.data.state == 'visible';
+        allow list: if isCommunityStudent()
+          && visibleParent()
+          && resource.data.state == 'visible'
+          && boundedCommunityQuery();
+        allow create: if isCommunityStudent()
+          && communityWritesAllowed()
+          && validCommunityId(commentId)
+          && validComment(request.resource.data)
+          && visibleParent()
+          && visibleParentAfterWrite();
+        allow update: if authorRemovesContent(['body'])
+          && visibleParent()
+          && visibleParentAfterWrite();
+      }
+    }
+
     match /users/{userId} {
 
       // Users can read only their own profile.

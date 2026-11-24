@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/welcome_screen.dart';
 import 'package:pallijob/screens/notifications/in_app_notification_service.dart';
 import 'package:pallijob/screens/notifications/in_app_notifications_screen.dart';
+import 'package:pallijob/screens/student/community/community_screen.dart';
+import 'package:pallijob/screens/student/community/community_service.dart';
 import 'package:pallijob/screens/student/job_posting_terms_summary.dart';
 import 'package:pallijob/screens/student/learning/student_learning_screen.dart';
 import 'package:pallijob/screens/student/student_applications_screen.dart';
@@ -20,11 +22,13 @@ class StudentDashboardScreen extends StatefulWidget {
   const StudentDashboardScreen({
     super.key,
     this.notificationsService,
+    this.communityService = const FirestoreCommunityService(),
     this.latestJobsStream,
     this.signOut,
   });
 
   final InAppNotificationsService? notificationsService;
+  final CommunityService communityService;
   final Stream<List<StudentJobListing>>? latestJobsStream;
   final Future<void> Function()? signOut;
 
@@ -59,6 +63,12 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
         surfaceTintColor: Colors.transparent,
         foregroundColor: _headingColor,
         actions: [
+          IconButton(
+            tooltip: 'Community',
+            onPressed: () =>
+                _open(CommunityScreen(service: widget.communityService)),
+            icon: const Icon(Icons.forum_outlined),
+          ),
           IconButton(
             tooltip: 'My Profile',
             onPressed: () => _open(const StudentProfileScreen()),
