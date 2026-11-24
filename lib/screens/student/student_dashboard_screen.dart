@@ -4,6 +4,7 @@ import 'package:pallijob/screens/auth/welcome_screen.dart';
 import 'package:pallijob/screens/notifications/in_app_notification_service.dart';
 import 'package:pallijob/screens/notifications/in_app_notifications_screen.dart';
 import 'package:pallijob/screens/student/job_posting_terms_summary.dart';
+import 'package:pallijob/screens/student/learning/student_learning_screen.dart';
 import 'package:pallijob/screens/student/student_applications_screen.dart';
 import 'package:pallijob/screens/student/student_interview_prep_screen.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
@@ -118,9 +119,20 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                             padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
                             children: [
                               const SizedBox(height: 8),
-                              _InterviewPrepCard(
+                              Text('Learn & Prepare', style: headingStyle),
+                              const SizedBox(height: 6),
+                              _LearningEntryCard(
+                                title: 'Interview Prep',
+                                icon: Icons.record_voice_over_outlined,
                                 onTap: () =>
                                     _open(const StudentInterviewPrepScreen()),
+                              ),
+                              const SizedBox(height: 6),
+                              _LearningEntryCard(
+                                title: 'Korean Work Culture',
+                                icon: Icons.menu_book_outlined,
+                                onTap: () =>
+                                    _open(const StudentLearningScreen()),
                               ),
                               const SizedBox(height: 8),
                               Row(
@@ -279,104 +291,44 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
   }
 }
 
-class _InterviewPrepCard extends StatelessWidget {
-  const _InterviewPrepCard({required this.onTap});
+class _LearningEntryCard extends StatelessWidget {
+  const _LearningEntryCard({
+    required this.title,
+    required this.icon,
+    required this.onTap,
+  });
 
+  final String title;
+  final IconData icon;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
     return Card(
       margin: EdgeInsets.zero,
       color: _iconBackground,
       elevation: 0,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: Color(0xFFD5E7D9)),
       ),
-      child: Semantics(
-        button: true,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: Icon(
-                          Icons.record_voice_over_outlined,
-                          color: _actionColor,
-                          size: 22,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'LEARN & PRACTICE',
-                            style: textTheme.labelSmall?.copyWith(
-                              color: _actionColor,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Interview Prep',
-                            style: textTheme.titleMedium?.copyWith(
-                              color: _headingColor,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Practice Korean questions and answers for part-time jobs.',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: const Color(0xFF536359),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Start Practicing',
-                        style: textTheme.labelLarge?.copyWith(
-                          color: _actionColor,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      Icons.arrow_forward_rounded,
-                      color: _actionColor,
-                      size: 16,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+      child: ListTile(
+        onTap: onTap,
+        minTileHeight: 48,
+        minLeadingWidth: 24,
+        horizontalTitleGap: 10,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        leading: Icon(icon, color: _actionColor, size: 22),
+        title: Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(color: _headingColor, fontWeight: FontWeight.w700),
+        ),
+        trailing: const Icon(
+          Icons.arrow_forward_rounded,
+          color: _actionColor,
+          size: 18,
         ),
       ),
     );

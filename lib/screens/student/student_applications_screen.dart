@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:pallijob/screens/chat/application_chat_screen.dart';
 import 'package:pallijob/screens/job_instance.dart';
 
+import 'cv/student_cv.dart';
+import 'cv/student_cv_screen.dart';
+
 class StudentApplication {
   const StudentApplication({
     required this.id,
@@ -13,6 +16,7 @@ class StudentApplication {
     required this.status,
     required this.dateApplied,
     this.canChat = false,
+    this.cvSnapshot,
   });
 
   final String id;
@@ -22,6 +26,7 @@ class StudentApplication {
   final String status;
   final DateTime? dateApplied;
   final bool canChat;
+  final StudentCv? cvSnapshot;
 }
 
 abstract interface class StudentApplicationsService {
@@ -113,6 +118,9 @@ class FirestoreStudentApplicationsService
           : _textField(jobData, 'location', fallback: 'Not provided'),
       status: _stringValue(data['status'], fallback: 'Unknown'),
       dateApplied: dateValue is Timestamp ? dateValue.toDate() : null,
+      cvSnapshot: data['studentId'] == studentId
+          ? StudentCv.tryDecode(data['cvSnapshot'])
+          : null,
       canChat:
           !isMissingJob &&
           data['studentId'] == studentId &&
@@ -346,6 +354,18 @@ class _ApplicationCard extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: const Color(0xFF647369)),
             ),
+            if (application.cvSnapshot case final cv?) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => StudentCvPreviewScreen.submitted(cv: cv),
+                  ),
+                ),
+                icon: const Icon(Icons.description_outlined),
+                label: const Text('CV shared'),
+              ),
+            ],
             if (application.canChat) ...[
               const SizedBox(height: 12),
               OutlinedButton.icon(

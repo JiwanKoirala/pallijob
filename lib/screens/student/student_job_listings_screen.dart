@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/job_posting_terms.dart';
+import 'package:pallijob/screens/student/cv/student_cv_screen.dart';
 import 'package:pallijob/screens/student/job_posting_terms_summary.dart';
 import 'package:pallijob/screens/student/job_application_service.dart';
 import 'package:pallijob/screens/student/student_job_matching.dart';
@@ -664,6 +665,7 @@ class StudentJobListing {
     required this.requirements,
     required this.employerId,
     required this.createdAt,
+    this.createdAtTimestamp,
     this.employerDisplayName,
     this.workType,
     this.schedule,
@@ -675,6 +677,8 @@ class StudentJobListing {
     QueryDocumentSnapshot<Map<String, dynamic>> document,
   ) {
     final data = document.data();
+    final createdAt = data['createdAt'];
+    final timestamp = createdAt is Timestamp ? createdAt : null;
 
     return StudentJobListing(
       id: document.id,
@@ -684,7 +688,8 @@ class StudentJobListing {
       requirements: _readText(data, 'requirements'),
       employerId: _readText(data, 'employerId'),
       employerDisplayName: readEmployerDisplayName(data['employerDisplayName']),
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      createdAt: timestamp?.toDate(),
+      createdAtTimestamp: timestamp,
       workType: _readOptionalText(data, 'workType'),
       schedule: _readOptionalText(data, 'schedule'),
       hourlyWage: readJobHourlyWage(data['hourlyWage']),
@@ -700,6 +705,7 @@ class StudentJobListing {
   final String employerId;
   final String? employerDisplayName;
   final DateTime? createdAt;
+  final Timestamp? createdAtTimestamp;
   final String? workType;
   final String? schedule;
   final int? hourlyWage;
@@ -1269,30 +1275,26 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
   }
 
   Future<void> _confirmApplication() async {
-    final confirmed = await showDialog<bool>(
+    final job = widget.job;
+    final service = widget.applicationService;
+    final confirmation = await showDialog<({SavedApplicationCv? approvedCv})>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Apply for this job?'),
-        content: Text('Submit an application for "${widget.job.title}"?'),
-        actions: [
-          TextButton(
-            key: const ValueKey('cancel-job-application'),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const ValueKey('confirm-job-application'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Apply'),
-          ),
-        ],
-      ),
+      builder: (_) =>
+          _JobApplicationDialog(jobTitle: job.title, service: service),
     );
-    if (confirmed != true || !mounted || _isSubmitting) return;
+    if (confirmation == null || !mounted || _isSubmitting) return;
 
     setState(() => _isSubmitting = true);
     try {
-      await widget.applicationService.apply(widget.job.id);
+      final createdAt = job.createdAt;
+      await service.apply(
+        job.id,
+        expectedEmployerId: job.employerId,
+        expectedJobCreatedAt:
+            job.createdAtTimestamp ??
+            (createdAt == null ? null : Timestamp.fromDate(createdAt)),
+        approvedCv: confirmation.approvedCv,
+      );
       if (!mounted) return;
       setState(() {
         _applicationStatus = Future.value(JobApplicationStatus.alreadyApplied);
@@ -1649,6 +1651,85 @@ class _ListingsState extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _JobApplicationDialog extends StatefulWidget {
+  const _JobApplicationDialog({required this.jobTitle, required this.service});
+
+  final String jobTitle;
+  final JobApplicationService service;
+
+  @override
+  State<_JobApplicationDialog> createState() => _JobApplicationDialogState();
+}
+
+class _JobApplicationDialogState extends State<_JobApplicationDialog> {
+  late final _savedCv = Future<SavedApplicationCv?>.sync(
+    widget.service.loadSavedCv,
+  );
+  bool _shareCv = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<SavedApplicationCv?>(
+      future: _savedCv,
+      builder: (context, snapshot) {
+        final savedCv = snapshot.data;
+        return AlertDialog(
+          scrollable: true,
+          title: const Text('Apply for this job?'),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Submit an application for "${widget.jobTitle}"?'),
+              if (snapshot.connectionState == ConnectionState.waiting)
+                const Text('Checking for a saved CV. You can apply without it.')
+              else if (snapshot.hasError)
+                const Text(
+                  'Could not load your saved CV. You can still apply without it.',
+                )
+              else if (savedCv != null) ...[
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Share my CV with this employer'),
+                  value: _shareCv,
+                  onChanged: (value) =>
+                      setState(() => _shareCv = value ?? false),
+                ),
+                const Text(
+                  'If you share your CV, this employer can keep viewing the submitted copy in application history.',
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => StudentCvPreviewScreen(cv: savedCv.cv),
+                    ),
+                  ),
+                  child: const Text('Preview saved CV'),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              key: const ValueKey('cancel-job-application'),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const ValueKey('confirm-job-application'),
+              onPressed: () =>
+                  Navigator.of(context)
+                      .pop((approvedCv: _shareCv ? savedCv : null)),
+              child: const Text('Apply'),
+            ),
+          ],
+        );
+      },
     );
   }
 }

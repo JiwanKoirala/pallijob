@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -466,5 +467,13 @@ class _FakeApplicationService implements JobApplicationService {
   }
 
   @override
-  Future<void> apply(String jobId) async {}
+  Future<SavedApplicationCv?> loadSavedCv() async => null;
+
+  @override
+  Future<void> apply(
+    String jobId, {
+    required String expectedEmployerId,
+    required Timestamp? expectedJobCreatedAt,
+    SavedApplicationCv? approvedCv,
+  }) async {}
 }

@@ -249,7 +249,15 @@ class _FakeApplicationService implements JobApplicationService {
   }
 
   @override
-  Future<void> apply(String jobId) async {
+  Future<SavedApplicationCv?> loadSavedCv() async => null;
+
+  @override
+  Future<void> apply(
+    String jobId, {
+    required String expectedEmployerId,
+    required Timestamp? expectedJobCreatedAt,
+    SavedApplicationCv? approvedCv,
+  }) async {
     applyCalls++;
   }
 }

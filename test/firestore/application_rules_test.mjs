@@ -8,6 +8,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  collectionGroup,
   deleteDoc,
   deleteField,
   doc,
@@ -146,6 +147,61 @@ try {
   const studentNew = environment.authenticatedContext('student-new').firestore();
   const studentAtomic = environment.authenticatedContext('student-atomic').firestore();
   const signedOut = environment.unauthenticatedContext().firestore();
+
+  const cvPath = 'users/student-a/studentCv/current';
+  const cv = doc(studentA, cvPath);
+  const draft = { schemaVersion: 1, summary: 'Cafe experience\nAvailable weekends.' };
+  assert.equal((await assertSucceeds(getDoc(cv))).exists(), false);
+  await assertSucceeds(setDoc(cv, draft));
+  assert.deepEqual((await assertSucceeds(getDoc(cv))).data(), draft);
+  for (const db of [employerA, studentB, signedOut]) {
+    const privateCv = doc(db, cvPath);
+    await assertFails(getDoc(privateCv));
+    await assertFails(setDoc(privateCv, draft));
+    await assertFails(updateDoc(privateCv, { summary: 'Changed' }));
+    await assertFails(deleteDoc(privateCv));
+    await assertFails(setDoc(doc(db, 'users/student-a/studentCv/other'), draft));
+  }
+  const employerCv = doc(employerA, 'users/employer-a/studentCv/current');
+  await assertFails(setDoc(employerCv, draft));
+  await environment.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), employerCv.path), draft);
+  });
+  await assertFails(getDoc(employerCv));
+  await assertFails(updateDoc(employerCv, { summary: 'Changed' }));
+  await assertFails(deleteDoc(employerCv));
+  await assertFails(getDocs(collection(studentA, 'users/student-a/studentCv')));
+  await assertFails(getDocs(collectionGroup(studentA, 'studentCv')));
+  await assertFails(getDocs(collectionGroup(employerA, 'studentCv')));
+  await assertFails(setDoc(doc(studentA, 'users/student-a/studentCv/other'), draft));
+
+  const limits = { summary: 600, education: 300, experience: 1000, skillsAndLanguages: 400 };
+  for (const [field, limit] of Object.entries(limits)) {
+    await assertSucceeds(setDoc(cv, { schemaVersion: 1, [field]: '한'.repeat(limit) }));
+    await assertFails(setDoc(cv, { schemaVersion: 1, [field]: '한'.repeat(limit + 1) }));
+  }
+  for (const invalid of [
+    { summary: 'Missing version' },
+    { ...draft, schemaVersion: 2 },
+    { ...draft, schemaVersion: '1' },
+    { ...draft, email: 'private@example.com' },
+    { schemaVersion: 1 },
+    { schemaVersion: 1, summary: '' },
+    { schemaVersion: 1, summary: '\u3000\n' },
+    { ...draft, education: ' Leading space' },
+    { ...draft, education: 'Trailing newline\n' },
+    { ...draft, education: null },
+    { ...draft, experience: ['Invalid'] },
+  ]) {
+    await assertFails(setDoc(cv, invalid));
+  }
+  await assertFails(updateDoc(cv, { schemaVersion: deleteField() }));
+  await assertSucceeds(setDoc(cv, { schemaVersion: 1, summary: 'Updated' }));
+  assert.deepEqual((await assertSucceeds(getDoc(cv))).data(),
+    { schemaVersion: 1, summary: 'Updated' });
+  await assertSucceeds(deleteDoc(cv));
+  assert.equal((await assertSucceeds(getDoc(cv))).exists(), false);
+  console.log('PASS student CV ownership, schema validation, listing denial, and deletion');
 
   const namedJob = doc(employerA, 'jobs/employer-company-name');
   const jobNameFixture = (employerId) => ({
@@ -778,6 +834,7 @@ try {
   const phaseOneData = (await assertSucceeds(getDoc(phaseOneApplication))).data();
   assert.equal(phaseOneData.verifiedEmployerId, 'employer-a');
   assert.equal('jobCreatedAt' in phaseOneData, false);
+  assert.equal('cvSnapshot' in phaseOneData, false);
   assert.equal((await assertSucceeds(getDoc(employerNotification))).exists(), true);
   assert.ok((await assertSucceeds(employerApplications(employerA, 'employer-a')))
     .docs.some((application) => application.id === newApplicationId));
@@ -861,28 +918,112 @@ try {
   await assertSucceeds(updateDoc(doc(studentAtomic, 'users/student-atomic'), {
     fullName: '\u3000김민지\u00a0',
   }));
-  const newApplicationBatch = writeBatch(studentAtomic);
-  newApplicationBatch.set(atomicApplication, {
+  const applicationCv = doc(studentAtomic, 'users/student-atomic/studentCv/current');
+  const approvedCv = {
+    schemaVersion: 1,
+    summary: 'Customer service',
+    education: 'University',
+    experience: 'Cafe assistant',
+    skillsAndLanguages: 'English and Korean',
+  };
+  const changedCv = { ...approvedCv, experience: 'Shop assistant' };
+  const withCv = {
     ...atomicApplicationData,
     applicantName: '김민지',
     jobCreatedAt: jobACreatedAt,
-  });
-  newApplicationBatch.set(
-    doc(
-      studentAtomic,
-      'users/employer-a/notifications/new-application__job-a_student-atomic',
-    ),
-    {
-      type: 'new_application',
-      applicationId: 'job-a_student-atomic',
-      jobTitle: 'Employer A job',
-      createdAt: serverTimestamp(),
-      readAt: null,
-    },
+    cvSnapshot: approvedCv,
+  };
+  const cvNotification = doc(
+    studentAtomic,
+    'users/employer-a/notifications/new-application__job-a_student-atomic',
   );
+  const cvNotificationData = {
+    type: 'new_application',
+    applicationId: atomicApplication.id,
+    jobTitle: 'Employer A job',
+    createdAt: serverTimestamp(),
+    readAt: null,
+  };
+  const employerCvNotification = doc(employerA, cvNotification.path);
+
+  await assertFails(setDoc(atomicApplication, withCv)); // No saved CV.
+  const createDraftBatch = writeBatch(studentAtomic);
+  createDraftBatch.set(applicationCv, approvedCv);
+  createDraftBatch.set(atomicApplication, withCv);
+  await assertFails(createDraftBatch.commit());
+  assert.equal((await assertSucceeds(getDoc(applicationCv))).exists(), false);
+
+  await assertSucceeds(setDoc(applicationCv, approvedCv));
+  for (const cvSnapshot of [
+    null,
+    'CV',
+    { schemaVersion: 1 },
+    { ...approvedCv, schemaVersion: 2 },
+    { ...approvedCv, summary: ['Customer service'] },
+    { ...approvedCv, summary: '가'.repeat(601) },
+    { ...approvedCv, email: 'private@example.com' },
+    changedCv,
+  ]) {
+    await assertFails(setDoc(atomicApplication, { ...withCv, cvSnapshot }));
+  }
+  await assertFails(setDoc(doc(studentB, atomicApplication.path), withCv));
+  await assertFails(setDoc(doc(employerA, atomicApplication.path), withCv));
+  await assertFails(setDoc(atomicApplication, {
+    ...withCv, studentId: 'student-b',
+  }));
+  const { jobCreatedAt: _, ...withoutJobTimestamp } = withCv;
+  await assertFails(setDoc(atomicApplication, withoutJobTimestamp));
+  await assertFails(setDoc(atomicApplication, { ...withCv, jobCreatedAt: new Date(0) }));
+
+  for (const cvSnapshot of [approvedCv, changedCv]) {
+    const changeDraftBatch = writeBatch(studentAtomic);
+    changeDraftBatch.set(applicationCv, changedCv);
+    changeDraftBatch.set(atomicApplication, { ...withCv, cvSnapshot });
+    changeDraftBatch.set(cvNotification, cvNotificationData);
+    await assertFails(changeDraftBatch.commit());
+    assert.deepEqual((await assertSucceeds(getDoc(applicationCv))).data(), approvedCv);
+    assert.equal((await assertSucceeds(getDoc(atomicApplication))).exists(), false);
+    assert.equal((await assertSucceeds(getDoc(employerCvNotification))).exists(), false);
+  }
+  const deleteDraftBatch = writeBatch(studentAtomic);
+  deleteDraftBatch.delete(applicationCv);
+  deleteDraftBatch.set(atomicApplication, withCv);
+  await assertFails(deleteDraftBatch.commit());
+  await assertSucceeds(setDoc(applicationCv, changedCv));
+  await assertFails(setDoc(atomicApplication, withCv)); // Preview is stale.
+  await assertSucceeds(deleteDoc(applicationCv));
+  await assertFails(setDoc(atomicApplication, withCv)); // Previewed draft was deleted.
+  await assertSucceeds(setDoc(applicationCv, approvedCv));
+
+  const wrongNotificationBatch = writeBatch(studentAtomic);
+  wrongNotificationBatch.set(atomicApplication, withCv);
+  wrongNotificationBatch.set(cvNotification, { ...cvNotificationData, jobTitle: 'Wrong job title' });
+  await assertFails(wrongNotificationBatch.commit());
+  assert.equal((await assertSucceeds(getDoc(atomicApplication))).exists(), false);
+  assert.equal((await assertSucceeds(getDoc(employerCvNotification))).exists(), false);
+
+  const newApplicationBatch = writeBatch(studentAtomic);
+  newApplicationBatch.set(atomicApplication, withCv);
+  newApplicationBatch.set(cvNotification, cvNotificationData);
   await assertSucceeds(newApplicationBatch.commit());
+  assert.equal((await assertSucceeds(getDoc(employerCvNotification))).exists(), true);
+  assert.equal('cvSnapshot' in (await assertSucceeds(getDoc(employerCvNotification))).data(), false);
+  await assertFails(setDoc(atomicApplication, withCv));
   const namedApplication = doc(employerA, 'applications/job-a_student-atomic');
   const namedApplicationData = (await assertSucceeds(getDoc(namedApplication))).data();
+  assert.deepEqual(namedApplicationData.cvSnapshot, approvedCv);
+  assert.deepEqual((await assertSucceeds(getDoc(atomicApplication))).data().cvSnapshot, approvedCv);
+  await assertFails(getDoc(doc(employerA, applicationCv.path)));
+  await assertFails(getDoc(doc(employerB, namedApplication.path)));
+  await assertFails(getDoc(doc(studentB, namedApplication.path)));
+  for (const cvSnapshot of [changedCv, deleteField()]) {
+    await assertFails(updateDoc(namedApplication, { status: 'accepted', cvSnapshot }));
+    await assertFails(updateDoc(atomicApplication, { cvSnapshot }));
+  }
+  await assertSucceeds(setDoc(applicationCv, changedCv));
+  await assertSucceeds(deleteDoc(applicationCv));
+  assert.deepEqual((await assertSucceeds(getDoc(namedApplication))).data().cvSnapshot, approvedCv);
+  console.log('PASS explicit CV snapshots authorize exact drafts, reject same-batch changes, and use verified application access');
   assert.equal(namedApplicationData.applicantName, '김민지');
   assert.equal(namedApplicationData.verifiedEmployerId, 'employer-a');
   assert.equal(namedApplicationData.jobCreatedAt.toMillis(), jobACreatedAt.getTime());
@@ -1112,6 +1253,7 @@ try {
     },
   );
   await assertSucceeds(acceptedBatch.commit());
+  assert.deepEqual((await assertSucceeds(getDoc(namedApplication))).data().cvSnapshot, approvedCv);
   assert.equal(
     (await assertSucceeds(getDoc(namedApplication))).data().verifiedEmployerId,
     'employer-a',
@@ -1416,6 +1558,8 @@ try {
 
   await assertVerifiedHistoryVisibility();
 
+  const replacementStudentCv = doc(studentA, cvPath);
+  await assertSucceeds(setDoc(replacementStudentCv, approvedCv));
   for (const [employer, employerId] of [[employerA, 'employer-a'], [employerB, 'employer-b']]) {
     const replacement = doc(employer, 'jobs', reuseJobId);
     await assertFails(setDoc(replacement, {
@@ -1436,6 +1580,17 @@ try {
     }));
     const replacementCreatedAt = (await assertSucceeds(getDoc(replacement))).data().createdAt;
     assert.equal(replacementCreatedAt.isEqual(originalCreatedAt), false);
+    await assertFails(setDoc(doc(studentA, 'applications', reuseJobId + '_student-a'), {
+      jobId: reuseJobId,
+      studentId: 'student-a',
+      employerId,
+      verifiedEmployerId: employerId,
+      jobCreatedAt: originalCreatedAt,
+      status: 'pending',
+      dateApplied: serverTimestamp(),
+      cvSnapshot: approvedCv,
+    }));
+
     await assertInactiveInstance(employer, employerId);
     await assertVerifiedHistoryVisibility();
     await assertSucceeds(deleteDoc(replacement));

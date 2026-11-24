@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pallijob/screens/student/cv/student_cv.dart';
+import 'package:pallijob/screens/student/cv/student_cv_screen.dart';
+import 'package:pallijob/screens/student/cv/student_cv_service.dart';
 import 'package:pallijob/screens/student/student_applications_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
 
@@ -56,7 +59,88 @@ void main() {
     expect(find.text('Pending'), findsOneWidget);
     expect(find.textContaining('Nov'), findsOneWidget);
     expect(find.text('Chat'), findsNothing);
+    expect(find.text('CV shared'), findsNothing);
   });
+
+  testWidgets(
+    'submitted CV stays the same after editing and deleting the private draft',
+    (tester) async {
+      const original = 'Served customers.\nPrepared  drinks.';
+      final application = _fromDocuments({
+        'schemaVersion': 1,
+        'summary': original,
+      });
+      final draft = _DraftCvService(application.cvSnapshot!);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          routes: {'/draft': (_) => StudentCvScreen(service: draft)},
+          home: StudentApplicationsScreen(
+            applicationsService: _FakeStudentApplicationsService(
+              Future.value([application]),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> checkSubmittedCopy() async {
+        await _tapLabel(tester, 'CV shared');
+        expect(find.text('Submitted CV'), findsOneWidget);
+        expect(find.text('About Me'), findsOneWidget);
+        expect(find.text(original), findsOneWidget);
+        expect(find.text('Updated private draft'), findsNothing);
+        expect(find.text('Save CV'), findsNothing);
+        expect(find.textContaining('student-1'), findsNothing);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('Job no longer available'), findsOneWidget);
+      expect(find.text('Pending'), findsOneWidget);
+      await checkSubmittedCopy();
+
+      navigator.currentState!.pushNamed<void>('/draft');
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('cv-summary')),
+        'Updated private draft',
+      );
+      await _tapLabel(tester, 'Save CV');
+      expect(
+        draft.cv?.sections[StudentCvSection.summary],
+        'Updated private draft',
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await checkSubmittedCopy();
+
+      navigator.currentState!.pushNamed<void>('/draft');
+      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Delete CV');
+      await _tapLabel(tester, 'Delete');
+      expect(draft.cv, isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await checkSubmittedCopy();
+    },
+  );
+
+  testWidgets(
+    'malformed and unknown CV snapshots leave student history usable',
+    (tester) async {
+      await _pumpApplications(tester, [
+        _fromDocuments({'schemaVersion': 2, 'summary': 'Unsupported'}),
+        _fromDocuments({'schemaVersion': 1, 'summary': '   '}),
+        _fromDocuments('Invalid'),
+      ]);
+
+      expect(find.text('Pending'), findsWidgets);
+      expect(find.text('CV shared'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('shows an authorized Chat entry and opens its application chat', (
     tester,
@@ -202,6 +286,42 @@ void main() {
     expect(find.text('My Applications'), findsOneWidget);
     expect(find.text('Could not load applications'), findsOneWidget);
   });
+}
+
+StudentApplication _fromDocuments(Object? snapshot) =>
+    FirestoreStudentApplicationsService.applicationFromDocuments(
+      id: pendingApplication.id,
+      data: {
+        'jobId': pendingApplication.jobId,
+        'studentId': 'student-1',
+        'status': 'pending',
+        'cvSnapshot': snapshot,
+      },
+      jobData: null,
+      studentId: 'student-1',
+    );
+
+Future<void> _tapLabel(WidgetTester tester, String label) async {
+  final target = find.text(label);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+class _DraftCvService implements StudentCvService {
+  _DraftCvService(this.cv);
+
+  StudentCv? cv;
+
+  @override
+  Future<StudentCv?> load() async => cv;
+
+  @override
+  Future<void> save(StudentCv cv) async => this.cv = cv;
+
+  @override
+  Future<void> delete() async => cv = null;
 }
 
 Future<void> _pumpApplications(

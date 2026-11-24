@@ -250,6 +250,23 @@ void main() {
     }
   }
 
+  testWidgets('My CV opens from Profile and back restores Profile', (
+    tester,
+  ) async {
+    await _pumpProfile(
+      tester,
+      _FakeStudentProfileService(Future.value(studentProfile)),
+    );
+    final myCv = find.text('My CV');
+    await tester.ensureVisible(myCv);
+    await tester.tap(myCv);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'My CV'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'My Profile'), findsOneWidget);
+  });
+
   testWidgets('profile back returns to the dashboard and Search Jobs opens', (
     tester,
   ) async {

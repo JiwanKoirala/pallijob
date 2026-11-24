@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/screens/chat/application_chat_screen.dart';
 import 'package:pallijob/screens/employer/employer_applications_screen.dart';
@@ -57,6 +58,7 @@ void main() {
     expect(find.text('검토 중'), findsOneWidget);
     expect(find.textContaining('2026년 11월 1일'), findsOneWidget);
     expect(find.text('Chat'), findsNothing);
+    expect(find.text('이력서 보기'), findsNothing);
 
     await tester.tap(
       find.byKey(const ValueKey('accept-application-job-1_student-1')),
@@ -65,6 +67,86 @@ void main() {
     expect(find.text('"Cafe Assistant" 지원을 수락하시겠습니까?'), findsOneWidget);
     expect(find.textContaining('student-1'), findsNothing);
   });
+
+  for (final (size, replaced) in [
+    (const Size(390, 844), false),
+    (const Size(320, 568), true),
+  ]) {
+    testWidgets('historical CV fits ${size.width}×${size.height} at 2× text', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const originalText = 'Cafe assistant\nHandled  customer orders.';
+      final application = _fromDocuments(
+        snapshot: {
+          'schemaVersion': 1,
+          'summary': originalText,
+          'education': 'University',
+          if (replaced) 'experience': 'Weekend cafe shifts',
+          if (replaced) 'skillsAndLanguages': 'English and 한국어',
+        },
+        applicantName: replaced ? '김민지' : null,
+        jobData: replaced
+            ? {
+                'title': 'Replacement job',
+                'createdAt': Timestamp(200, 0),
+                'employerId': 'employer-1',
+              }
+            : null,
+      );
+      await _pumpApplications(tester, [
+        application,
+      ], textScaler: const TextScaler.linear(2));
+
+      expect(find.text('더 이상 이용할 수 없는 공고'), findsOneWidget);
+      expect(find.text('검토 중'), findsOneWidget);
+      expect(find.text('수락'), findsNothing);
+      expect(find.text('거절'), findsNothing);
+      expect(find.text('채팅'), findsNothing);
+      final viewer = find.text('이력서 보기');
+      await tester.ensureVisible(viewer);
+      await tester.pumpAndSettle();
+      await tester.tap(viewer);
+      await tester.pumpAndSettle();
+
+      final title = find.text('지원 시 제출한 이력서');
+      expect(title, findsOneWidget);
+      expect(tester.renderObject<RenderParagraph>(title).didExceedMaxLines, isFalse);
+      expect(find.text(replaced ? '김민지' : '지원자 이름 정보 없음'), findsOneWidget);
+      expect(find.textContaining('student-1'), findsNothing);
+      expect(find.textContaining('employer-1'), findsNothing);
+      expect(find.text('자기소개'), findsOneWidget);
+      expect(find.text('학력'), findsOneWidget);
+      expect(find.text(originalText), findsOneWidget);
+      expect(find.text('경력 및 활동'), replaced ? findsOneWidget : findsNothing);
+      expect(find.text('기술 및 언어'), replaced ? findsOneWidget : findsNothing);
+      if (replaced) {
+        await tester.ensureVisible(find.text('English and 한국어'));
+        await tester.pumpAndSettle();
+        expect(find.text('English and 한국어').hitTestable(), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'invalid, unsupported, and unverified snapshots have no CV action',
+    (tester) async {
+      await _pumpApplications(tester, [
+        _fromDocuments(snapshot: {'schemaVersion': 2, 'summary': 'Future'}),
+        _fromDocuments(snapshot: {'schemaVersion': 1, 'summary': 42}),
+        _fromDocuments(
+          snapshot: {'schemaVersion': 1, 'summary': 'Private'},
+          verifiedEmployerId: 'employer-2',
+        ),
+      ]);
+
+      expect(find.text('검토 중'), findsWidgets);
+      expect(find.text('이력서 보기'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('shows the applicant name on the card and in confirmation', (
     tester,
@@ -96,15 +178,13 @@ void main() {
   testWidgets('shows an authorized Chat entry and opens its application chat', (
     tester,
   ) async {
-    const application = EmployerApplication(
-      id: 'job-1_student-1',
-      jobId: 'job-1',
-      jobTitle: 'Cafe Assistant',
-      applicantId: 'student-1',
-      status: 'pending',
-      dateApplied: null,
-      jobUnavailable: false,
-      canChat: true,
+    final application = _fromDocuments(
+      snapshot: {'schemaVersion': 1, 'summary': 'Cafe experience'},
+      jobData: {
+        'title': 'Cafe Assistant',
+        'createdAt': Timestamp(100, 0),
+        'employerId': 'employer-1',
+      },
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -128,6 +208,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+
+    expect(find.text('이력서 보기'), findsOneWidget);
+    expect(find.text('수락'), findsOneWidget);
+    expect(find.text('거절'), findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey('chat-application-job-1_student-1')),
@@ -424,22 +508,52 @@ void main() {
   });
 }
 
+EmployerApplication _fromDocuments({
+  required Object? snapshot,
+  String? applicantName,
+  String verifiedEmployerId = 'employer-1',
+  Map<String, dynamic>? jobData,
+}) => FirestoreEmployerApplicationsService.applicationFromDocuments(
+  id: employerApplication.id,
+  data: {
+    'jobId': employerApplication.jobId,
+    'studentId': employerApplication.applicantId,
+    'employerId': 'employer-1',
+    'verifiedEmployerId': verifiedEmployerId,
+    'jobCreatedAt': Timestamp(100, 0),
+    'status': 'pending',
+    'applicantName': applicantName,
+    'cvSnapshot': snapshot,
+  },
+  jobData: jobData,
+  employerId: 'employer-1',
+);
+
 Future<void> _pumpApplications(
   WidgetTester tester,
-  List<EmployerApplication> applications,
-) async {
+  List<EmployerApplication> applications, {
+  TextScaler textScaler = TextScaler.noScaling,
+}) async {
   await _pumpService(
     tester,
     _FakeEmployerApplicationsService(Future.value(applications)),
+    textScaler: textScaler,
   );
 }
 
 Future<void> _pumpService(
   WidgetTester tester,
-  _FakeEmployerApplicationsService service,
-) async {
+  _FakeEmployerApplicationsService service, {
+  TextScaler textScaler = TextScaler.noScaling,
+}) async {
   await tester.pumpWidget(
-    MaterialApp(home: EmployerApplicationsScreen(applicationsService: service)),
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+        child: child!,
+      ),
+      home: EmployerApplicationsScreen(applicationsService: service),
+    ),
   );
   await tester.pumpAndSettle();
 }

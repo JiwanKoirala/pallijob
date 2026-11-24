@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/screens/job_posting_terms.dart';
+import 'package:pallijob/screens/student/cv/student_cv.dart';
 import 'package:pallijob/screens/student/job_application_service.dart';
 import 'package:pallijob/screens/student/student_job_matching.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
@@ -780,6 +781,137 @@ void main() {
     expect(find.text('Application submitted successfully.'), findsOneWidget);
   });
 
+  testWidgets('saved CV defaults off and is omitted unless selected', (
+    tester,
+  ) async {
+    final service = _FakeJobApplicationService(
+      savedCv: (
+        studentId: 'student-1',
+        cv: StudentCv({StudentCvSection.summary: 'Cafe experience'}),
+      ),
+    );
+    await _pumpJobDetails(tester, service);
+    await _openApplicationDialog(tester);
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    await tester.tap(find.byKey(const ValueKey('confirm-job-application')));
+    await tester.pumpAndSettle();
+    expect(service.applyCalls, 1);
+    expect(service.approvedCv, isNull);
+  });
+
+  testWidgets(
+    'student previews the exact saved CV and explicitly attaches it',
+    (tester) async {
+      final savedCv = (
+        studentId: 'student-1',
+        cv: StudentCv({
+          StudentCvSection.summary: 'Customer service',
+          StudentCvSection.education: 'University',
+          StudentCvSection.experience: 'Cafe assistant',
+          StudentCvSection.skillsAndLanguages: 'English and Korean',
+        }),
+      );
+      final service = _FakeJobApplicationService(savedCv: savedCv);
+      final rawTimestamp = Timestamp(123, 456789123);
+      final timestampedJob = StudentJobListing(
+        id: job.id,
+        title: job.title,
+        description: job.description,
+        location: job.location,
+        requirements: job.requirements,
+        employerId: job.employerId,
+        createdAt: rawTimestamp.toDate(),
+        createdAtTimestamp: rawTimestamp,
+      );
+      await _pumpJobDetails(tester, service, listing: timestampedJob);
+      await _openApplicationDialog(tester);
+      expect(
+        find.textContaining('submitted copy in application history'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Preview saved CV'));
+      await tester.pumpAndSettle();
+      expect(find.text('CV Preview'), findsOneWidget);
+      for (final section in savedCv.cv.sections.entries) {
+        expect(find.text(section.key.label), findsOneWidget);
+        expect(find.text(section.value), findsOneWidget);
+      }
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        isFalse,
+      );
+      await tester.tap(find.text('Share my CV with this employer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm-job-application')));
+      await tester.pumpAndSettle();
+      expect(service.approvedCv, savedCv);
+      expect(service.expectedEmployerId, job.employerId);
+      expect(service.expectedJobCreatedAt, rawTimestamp);
+    },
+  );
+
+  testWidgets('a failed CV read still permits applying without a CV', (
+    tester,
+  ) async {
+    final service = _FakeJobApplicationService(
+      cvLoadError: StateError('offline'),
+    );
+    await _pumpJobDetails(tester, service);
+    await _openApplicationDialog(tester);
+    expect(
+      find.textContaining('You can still apply without it'),
+      findsOneWidget,
+    );
+    expect(find.byType(CheckboxListTile), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('confirm-job-application')));
+    await tester.pumpAndSettle();
+    expect(service.applyCalls, 1);
+    expect(service.approvedCv, isNull);
+  });
+
+  testWidgets('a stale CV requires a fresh unchecked confirmation', (
+    tester,
+  ) async {
+    final service = _FakeJobApplicationService(
+      savedCv: (
+        studentId: 'student-1',
+        cv: StudentCv({StudentCvSection.summary: 'Old draft'}),
+      ),
+      onApply: (_) async => throw const JobApplicationException(
+        'Your saved CV changed or was deleted. Open Apply again to confirm.',
+      ),
+    );
+    await _pumpJobDetails(tester, service);
+    await _openApplicationDialog(tester);
+    await tester.tap(find.text('Share my CV with this employer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-job-application')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Your saved CV changed'), findsOneWidget);
+    ScaffoldMessenger.of(
+      tester.element(find.byType(StudentJobDetailsScreen)),
+    ).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+    service.savedCv = (
+      studentId: 'student-1',
+      cv: StudentCv({StudentCvSection.summary: 'New draft'}),
+    );
+    await _openApplicationDialog(tester);
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    await tester.tap(find.text('Preview saved CV'));
+    await tester.pumpAndSettle();
+    expect(find.text('New draft'), findsOneWidget);
+    expect(find.text('Old draft'), findsNothing);
+  });
+
   testWidgets('recognizes an existing application on revisit', (tester) async {
     final service = _FakeJobApplicationService(
       status: JobApplicationStatus.alreadyApplied,
@@ -880,32 +1012,64 @@ Future<void> _toggleFilters(WidgetTester tester) async {
 
 Future<void> _pumpJobDetails(
   WidgetTester tester,
-  JobApplicationService service,
-) async {
+  JobApplicationService service, {
+  StudentJobListing listing = job,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
-      home: StudentJobDetailsScreen(job: job, applicationService: service),
+      home: StudentJobDetailsScreen(job: listing, applicationService: service),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Future<void> _openApplicationDialog(WidgetTester tester) async {
+  final apply = find.byKey(const ValueKey('apply-for-job'));
+  await tester.ensureVisible(apply);
+  await tester.pumpAndSettle();
+  expect(apply.hitTestable(), findsOneWidget);
+  await tester.tap(apply);
+  await tester.pumpAndSettle();
+  expect(find.text('Apply for this job?'), findsOneWidget);
 }
 
 class _FakeJobApplicationService implements JobApplicationService {
   _FakeJobApplicationService({
     this.status = JobApplicationStatus.canApply,
     this.onApply,
+    this.savedCv,
+    this.cvLoadError,
   });
 
   final JobApplicationStatus status;
   final Future<void> Function(String jobId)? onApply;
   int applyCalls = 0;
+  SavedApplicationCv? savedCv;
+  SavedApplicationCv? approvedCv;
+  final Object? cvLoadError;
+  String? expectedEmployerId;
+  Timestamp? expectedJobCreatedAt;
 
   @override
   Future<JobApplicationStatus> getStatus(String jobId) async => status;
 
   @override
-  Future<void> apply(String jobId) async {
+  Future<SavedApplicationCv?> loadSavedCv() async {
+    if (cvLoadError case final error?) throw error;
+    return savedCv;
+  }
+
+  @override
+  Future<void> apply(
+    String jobId, {
+    required String expectedEmployerId,
+    required Timestamp? expectedJobCreatedAt,
+    SavedApplicationCv? approvedCv,
+  }) async {
     applyCalls++;
+    this.approvedCv = approvedCv;
+    this.expectedEmployerId = expectedEmployerId;
+    this.expectedJobCreatedAt = expectedJobCreatedAt;
     await onApply?.call(jobId);
   }
 }

@@ -1,5 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+
+import 'cv/student_cv.dart';
+import 'cv/student_cv_service.dart';
 
 enum JobApplicationStatus {
   canApply,
@@ -8,10 +12,19 @@ enum JobApplicationStatus {
   alreadyApplied,
 }
 
+typedef SavedApplicationCv = ({String studentId, StudentCv cv});
+
 abstract interface class JobApplicationService {
   Future<JobApplicationStatus> getStatus(String jobId);
 
-  Future<void> apply(String jobId);
+  Future<SavedApplicationCv?> loadSavedCv();
+
+  Future<void> apply(
+    String jobId, {
+    required String expectedEmployerId,
+    required Timestamp? expectedJobCreatedAt,
+    SavedApplicationCv? approvedCv,
+  });
 }
 
 class FirestoreJobApplicationService implements JobApplicationService {
@@ -43,7 +56,20 @@ class FirestoreJobApplicationService implements JobApplicationService {
   }
 
   @override
-  Future<void> apply(String jobId) async {
+  Future<SavedApplicationCv?> loadSavedCv() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    final cv = await FirestoreStudentCvService().load();
+    return cv == null ? null : (studentId: user.uid, cv: cv);
+  }
+
+  @override
+  Future<void> apply(
+    String jobId, {
+    required String expectedEmployerId,
+    required Timestamp? expectedJobCreatedAt,
+    SavedApplicationCv? approvedCv,
+  }) async {
     final auth = FirebaseAuth.instance;
     final user = auth.currentUser;
     if (user == null) {
@@ -52,7 +78,14 @@ class FirestoreJobApplicationService implements JobApplicationService {
       );
     }
 
+    if (approvedCv != null && approvedCv.studentId != user.uid) {
+      throw const JobApplicationException(
+        'Your session changed. Open Apply again to confirm.',
+      );
+    }
+
     final firestore = FirebaseFirestore.instance;
+    final cvSnapshot = approvedCv?.cv.toMap();
     final profileReference = firestore.collection('users').doc(user.uid);
     final application = _applicationReference(jobId, user.uid);
     final jobReference = firestore.collection('jobs').doc(jobId);
@@ -85,10 +118,28 @@ class FirestoreJobApplicationService implements JobApplicationService {
       }
       final jobTitle = job.data()?['title'];
       final jobCreatedAt = job.data()?['createdAt'];
+      if (employerId != expectedEmployerId ||
+          (jobCreatedAt is Timestamp ? jobCreatedAt : null) !=
+              expectedJobCreatedAt) {
+        throw const JobApplicationException(
+          'This job posting changed. Reopen the job details and confirm your application again.',
+        );
+      }
       if (jobTitle is! String || jobTitle.trim().isEmpty) {
         throw const JobApplicationException(
           'This job is missing its title and cannot accept applications.',
         );
+      }
+
+      if (cvSnapshot != null) {
+        final savedCv = await transaction.get(
+          savedStudentCvReference(firestore, user.uid),
+        );
+        if (!mapEquals(savedCv.data(), cvSnapshot)) {
+          throw const JobApplicationException(
+            'Your saved CV changed or was deleted. Open Apply again to confirm.',
+          );
+        }
       }
 
       if (auth.currentUser?.uid != user.uid) {
@@ -107,6 +158,7 @@ class FirestoreJobApplicationService implements JobApplicationService {
         'employerId': employerId,
         'verifiedEmployerId': employerId,
         if (jobCreatedAt is Timestamp) 'jobCreatedAt': jobCreatedAt,
+        'cvSnapshot': ?cvSnapshot,
         'status': 'pending',
         'dateApplied': FieldValue.serverTimestamp(),
         if (applicantName.isNotEmpty && applicantName.runes.length <= 100)

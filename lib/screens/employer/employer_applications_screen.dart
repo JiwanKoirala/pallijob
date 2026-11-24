@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/chat/application_chat_screen.dart';
 import 'package:pallijob/screens/job_instance.dart';
+import 'package:pallijob/screens/student/cv/student_cv.dart';
+import 'package:pallijob/screens/student/cv/student_cv_screen.dart';
 
 class EmployerApplication {
   const EmployerApplication({
@@ -15,6 +17,7 @@ class EmployerApplication {
     required this.dateApplied,
     required this.jobUnavailable,
     this.applicantName,
+    this.cvSnapshot,
     this.canChat = false,
     this.canDecide = true,
   });
@@ -24,6 +27,7 @@ class EmployerApplication {
   final String jobTitle;
   final String applicantId;
   final String? applicantName;
+  final StudentCv? cvSnapshot;
   final String status;
   final DateTime? dateApplied;
   final bool jobUnavailable;
@@ -136,20 +140,23 @@ class FirestoreEmployerApplicationsService
             data['employerId'] == actualEmployerId);
     final appliedAt = data['dateApplied'];
     return EmployerApplication(
-        id: id,
-        jobId: jobId,
-        jobTitle: jobTitle ?? '더 이상 이용할 수 없는 공고',
-        applicantId: applicantId,
-        applicantName: applicantName is String ? applicantName : null,
-        status: _textValue(data['status']),
-        dateApplied: appliedAt is Timestamp ? appliedAt.toDate() : null,
-        jobUnavailable: jobTitle == null,
-        canChat:
-            ownershipMatches &&
-            applicantId.isNotEmpty &&
-            applicantId != employerId,
-        canDecide: ownershipMatches,
-      );
+      id: id,
+      jobId: jobId,
+      jobTitle: jobTitle ?? '더 이상 이용할 수 없는 공고',
+      applicantId: applicantId,
+      applicantName: applicantName is String ? applicantName : null,
+      cvSnapshot: data['verifiedEmployerId'] == employerId
+          ? StudentCv.tryDecode(data['cvSnapshot'])
+          : null,
+      status: _textValue(data['status']),
+      dateApplied: appliedAt is Timestamp ? appliedAt.toDate() : null,
+      jobUnavailable: jobTitle == null,
+      canChat:
+          ownershipMatches &&
+          applicantId.isNotEmpty &&
+          applicantId != employerId,
+      canDecide: ownershipMatches,
+    );
   }
 
   @override
@@ -557,6 +564,21 @@ class _EmployerApplicationCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (application.cvSnapshot case final cv?) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => StudentCvPreviewScreen.forEmployer(
+                          cv: cv,
+                          applicantLabel: application.applicantLabel,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.description_outlined),
+                    label: const Text('이력서 보기'),
+                  ),
+                ],
                 if (application.canChat) ...[
                   const SizedBox(height: 12),
                   OutlinedButton.icon(

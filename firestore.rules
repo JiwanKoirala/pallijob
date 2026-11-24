@@ -22,6 +22,29 @@ service cloud.firestore {
         && jobInstanceMatchesAfterWrite(application, jobPath);
     }
 
+    function validCvSection(data, key, lengthPattern) {
+      // Match the whitespace trimmed by the Flutter client.
+      let spaces = '[\\x{0009}-\\x{000D}\\x{0085}\\x{FEFF}\\p{Z}]';
+      return !(key in data)
+        || (data[key] is string
+          && data[key].matches(lengthPattern)
+          && !data[key].matches('(?s)(' + spaces + '.*|.*' + spaces + ')'));
+    }
+
+    function validStudentCv(data) {
+      let sections = ['summary', 'education', 'experience', 'skillsAndLanguages'];
+      return data is map
+        && data.keys().hasOnly(['schemaVersion', 'summary', 'education',
+          'experience', 'skillsAndLanguages'])
+        && data.schemaVersion is int
+        && data.schemaVersion == 1
+        && data.keys().hasAny(sections)
+        && validCvSection(data, 'summary', '(?s).{1,600}')
+        && validCvSection(data, 'education', '(?s).{1,300}')
+        && validCvSection(data, 'experience', '(?s).{1,1000}')
+        && validCvSection(data, 'skillsAndLanguages', '(?s).{1,400}');
+    }
+
     match /users/{userId} {
 
       // Users can read only their own profile.
@@ -46,6 +69,18 @@ service cloud.firestore {
 
       // Profile deletion is not permitted.
       allow delete: if false;
+
+      match /studentCv/current {
+        function isStudentCvOwner() {
+          return request.auth != null
+            && request.auth.uid == userId
+            && get(/databases/$(database)/documents/users/$(userId)).data.role == 'student';
+        }
+
+        allow get, delete: if isStudentCvOwner();
+        allow create, update: if isStudentCvOwner()
+          && validStudentCv(request.resource.data);
+      }
 
       match /notifications/{notificationId} {
         function validNotificationFields() {
@@ -335,6 +370,19 @@ service cloud.firestore {
             && name == fullName.replace('^' + spaces + '|' + spaces + '$', ''));
       }
 
+      function validCvSnapshotIfProvided(application) {
+        let cvPath = /databases/$(database)/documents/users/$(request.auth.uid)/studentCv/current;
+        let jobPath = /databases/$(database)/documents/jobs/$(application.jobId);
+        return !('cvSnapshot' in application)
+          || (validStudentCv(application.cvSnapshot)
+            // Match both states so a draft cannot be created, changed, or
+            // deleted in the same atomic write as the snapshot.
+            && get(cvPath).data == application.cvSnapshot
+            && getAfter(cvPath).data == application.cvSnapshot
+            && (!(get(jobPath).data.get('createdAt', null) is timestamp)
+              || 'jobCreatedAt' in application));
+      }
+
       function notificationPath(recipientId, notificationId) {
         return /databases/$(database)/documents/users/$(recipientId)/notifications/$(notificationId);
       }
@@ -409,7 +457,8 @@ service cloud.firestore {
           'dateApplied',
           'applicantName',
           'verifiedEmployerId',
-          'jobCreatedAt'
+          'jobCreatedAt',
+          'cvSnapshot'
         ])
         && validApplicantNameIfProvided()
         && request.resource.data.jobId is string
@@ -427,6 +476,7 @@ service cloud.firestore {
           request.resource.data,
           /databases/$(database)/documents/jobs/$(request.resource.data.jobId)
         )
+        && validCvSnapshotIfProvided(request.resource.data)
         && request.resource.data.status == 'pending'
         && request.resource.data.dateApplied == request.time
         && applicationId == request.resource.data.jobId + '_' + request.auth.uid

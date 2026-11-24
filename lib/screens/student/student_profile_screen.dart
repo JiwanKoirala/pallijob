@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'cv/student_cv_screen.dart';
+
 const _backgroundColor = Color(0xFFF7F9F7);
 const _headingColor = Color(0xFF173B27);
 const _primaryGreen = Color(0xFF247545);
@@ -348,6 +350,24 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                           ),
                         )
                       : const Text('Save Changes'),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  margin: EdgeInsets.zero,
+                  color: _accentBackground,
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.description_outlined,
+                      color: _primaryGreen,
+                    ),
+                    title: const Text('My CV'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => const StudentCvScreen(),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

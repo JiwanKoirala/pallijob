@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/screens/auth/welcome_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
+import 'package:pallijob/screens/student/learning/student_learning_screen.dart';
 import 'package:pallijob/screens/student/student_interview_prep_screen.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
 
@@ -134,14 +135,17 @@ void main() {
       lessThan(tester.getRect(latestJobs).top),
     );
     expect(tester.getSize(card).width, tester.getSize(search).width);
-    expect(find.text('LEARN & PRACTICE'), findsOneWidget);
+    expect(find.text('Learn & Prepare'), findsOneWidget);
+    final culture = find.widgetWithText(Card, 'Korean Work Culture');
     expect(
-      find.text('Practice Korean questions and answers for part-time jobs.'),
-      findsOneWidget,
+      tester.getRect(culture).top,
+      greaterThan(tester.getRect(card).bottom),
     );
-    final action = find.text('Start Practicing');
-    expect(action.hitTestable(), findsOneWidget);
-    await tester.tap(action);
+    expect(
+      tester.getRect(culture).bottom,
+      lessThan(tester.getRect(latestJobs).top),
+    );
+    await tester.tap(card);
     await tester.pumpAndSettle();
     expect(find.byType(StudentInterviewPrepScreen), findsOneWidget);
     expect(find.text('Choose a job category'), findsOneWidget);
@@ -151,6 +155,14 @@ void main() {
     expect(find.text('Job 1').hitTestable(), findsOneWidget);
     expect(find.byType(NavigationDestination), findsNWidgets(4));
     expect(find.text('Search Jobs').hitTestable(), findsOneWidget);
+
+    await tester.tap(culture);
+    await tester.pumpAndSettle();
+    expect(find.byType(StudentLearningScreen), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Latest Jobs').hitTestable(), findsOneWidget);
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
   });
 
   testWidgets('shows empty and stream error states', (tester) async {
@@ -251,10 +263,10 @@ void main() {
       final card = find.widgetWithText(Card, 'Interview Prep');
       expect(find.text('Interview Prep').hitTestable(), findsOneWidget);
       expect(tester.getSize(card).width, tester.getSize(search).width);
-      final startPracticing = find.text('Start Practicing');
-      await tester.scrollUntilVisible(startPracticing, 100);
+      final culture = find.text('Korean Work Culture');
+      await tester.scrollUntilVisible(culture, 100);
       await tester.pumpAndSettle();
-      expect(startPracticing.hitTestable(), findsOneWidget);
+      expect(culture.hitTestable(), findsOneWidget);
       expect(find.byType(NavigationDestination), findsNWidgets(4));
       expect(find.text('Messages'), findsNothing);
       expect(tester.getBottomLeft(bar).dy, size.height);
