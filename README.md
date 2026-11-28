@@ -1,59 +1,156 @@
-# PalliJob
+<h1 align="center">
+  <img src="docs/readme/pallijob-banner.svg" alt="PalliJob — Connecting international students with job opportunities in South Korea." width="100%">
+</h1>
 
-PalliJob is a capstone application for international students looking for
+<p align="center">
+  <a href="https://pallijob-1.web.app/"><img alt="Production web demo" src="https://img.shields.io/badge/Live_Web_Demo-1E3A8A?style=flat-square&amp;logo=googlechrome&amp;logoColor=white"></a>
+  <a href="https://pallijob-staging-34849.web.app/"><img alt="Staging preview" src="https://img.shields.io/badge/Staging_Preview-2563EB?style=flat-square&amp;logo=firebase&amp;logoColor=white"></a>
+  <a href="https://github.com/JiwanKoirala/pallijob/pull/4"><img alt="Integration pull request 4" src="https://img.shields.io/badge/Integration-PR_%234-172033?style=flat-square&amp;logo=github"></a>
+</p>
+
+<p align="center">
+  <a href="#screenshots">Screenshots</a> · <a href="#architecture">Architecture</a> ·
+  <a href="#engineering-results">Engineering results</a> · <a href="#run-locally">Run locally</a>
+</p>
+
+## Project overview
+
+PalliJob is a Flutter capstone application for international students seeking
 part-time work in South Korea and employers managing student applications.
-It brings job listings, applications, and work information into one place.
 
-## What you can do
+**The problem.** Students often navigate separate job listings, application
+channels, and work and visa resources, sometimes across two languages.
+Employers need a consistent place to review submissions and communicate with
+applicants.
 
-| Students | Employers |
+**The solution.** PalliJob brings discovery, applications, and related
+conversations into one workflow. Student learning resources sit alongside
+job search, while role and ownership checks govern access to private records.
+
+## Features
+
+| Student workspace | Employer workspace |
 | --- | --- |
-| Browse and filter jobs by details such as location, work type, and schedule | Publish, edit, and manage job listings |
-| Create a private CV, choose whether to attach it to an application, and track decisions | Review applications and submitted CVs, then accept or reject applicants |
-| Read Korean work and visa guidance, practice interviews and workplace Korean, and use the student community | Open eligible application conversations and receive in-app notifications |
+| Browse job listings and review work type, schedule, pay, and visa details when provided. | Publish, edit, and manage job postings. |
+| Prepare a private CV and choose whether to attach it to an application. | Review applications and CVs that students chose to submit. |
+| Track application decisions, receive in-app notifications, and open eligible conversations. | Accept or reject applications, receive in-app notifications, and message eligible applicants. |
+| Practice interviews and workplace Korean, read work and visa guidance, and participate in the student community. | Use a Korean-language dashboard for listings, applications, messages, and profile management. |
 
-Both roles support Email/Password and Google sign-in, verified email, persistent
-sessions, and application chat. Supported Android and iOS devices offer native
-translation for eligible chat and job content. Student and employer roles are
-self-selected. Email verification confirms inbox control. Employers are not
-independently vetted, and work and visa guidance links to official resources.
+Supported Android and iOS devices offer native translation for eligible job and
+chat content. Korean pronunciation practice uses device text-to-speech.
 
 ## Screenshots
 
-Captured from the local Web build with the Firebase Emulator Suite. The
-screens show the role chooser and Student sign-in before any account data is
-entered.
+These screens were captured from the implemented Web app on the integration
+branch using local Firebase emulators. The dashboards use synthetic accounts
+and sample listings.
 
-| Choose a role | Student sign-in |
+| Student dashboard | Employer dashboard |
+| :---: | :---: |
+| <a href="docs/screenshots/student-dashboard.png"><img src="docs/screenshots/student-dashboard.png" alt="Student dashboard with job discovery and learning tools" width="350"></a> | <a href="docs/screenshots/employer-dashboard.png"><img src="docs/screenshots/employer-dashboard.png" alt="Korean employer dashboard with job and applicant management" width="350"></a> |
+
+| Role selection | Student sign-in · PR #4 |
+| :---: | :---: |
+| [![PalliJob role selection with Student and Employer paths](docs/screenshots/welcome.png)](docs/screenshots/welcome.png) | [![Student sign-in with Google and email options on the integration branch](docs/screenshots/student-sign-in.png)](docs/screenshots/student-sign-in.png) |
+
+## Technology stack
+
+| Layer | Technology |
 | --- | --- |
-| [![Welcome screen with Student and Employer choices](docs/screenshots/welcome.png)](docs/screenshots/welcome.png) | [![Student sign-in with Google and email options](docs/screenshots/student-sign-in.png)](docs/screenshots/student-sign-in.png) |
+| Application | ![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white) ![Dart](https://img.shields.io/badge/Dart-0175C2?style=flat-square&logo=dart&logoColor=white) · Web, Android, iOS |
+| Identity, data, delivery | ![Firebase](https://img.shields.io/badge/Firebase-172033?style=flat-square&logo=firebase&logoColor=FFCA28) · Firebase Authentication, Cloud Firestore, Security Rules, and Hosting |
+| Native integration | ![Kotlin](https://img.shields.io/badge/Kotlin-4D35AA?style=flat-square&logo=kotlin&logoColor=white) ![Swift](https://img.shields.io/badge/Swift-AC3A16?style=flat-square&logo=swift&logoColor=white) · ML Kit on Android, Apple Translation on supported iOS versions |
+| Verification | ![Node.js](https://img.shields.io/badge/Node.js-255D32?style=flat-square&logo=nodedotjs&logoColor=white) · Flutter tests, Firebase Emulator Suite, and Android signing checks |
 
 ## Architecture
 
-- **Client:** Flutter and Dart target Web, Android, and iOS. Platform layers
-  provide native translation, using ML Kit on Android and Apple Translation on
-  supported iOS versions. Flutter TTS supports Korean pronunciation practice.
-- **Identity:** Firebase Authentication handles password credentials, Google
-  sign-in, verification, and recovery. Profiles and records use Firebase UIDs.
-  Legacy profiles can complete required fields in place.
-- **Data:** Cloud Firestore stores profiles, jobs, applications, CVs, messages,
-  notifications, and community content. Security Rules enforce verification,
-  profile completeness, and ownership where required.
-- **Delivery:** Firebase Hosting serves versioned Web builds. Explicit build
-  environments isolate staging and production on all three platforms.
+```mermaid
+flowchart LR
+    Student["Student"] --> Client["Flutter client: Web, Android, iOS"]
+    Employer["Employer"] --> Client
+    Hosting["Firebase Hosting"] -->|Delivers Web build| Client
+    Client -->|Sign-in or account recovery| Auth["Firebase Authentication"]
+    Auth -->|Firebase UID and signed ID token| Client
+    Client -->|Authenticated requests| Rules["Firestore Security Rules"]
+    Rules -->|Authorized operations| Data["Cloud Firestore: profiles, jobs, applications, CVs, chats, notifications, community"]
+    Client -->|Supported mobile devices| Native["On-device translation and text-to-speech"]
+```
 
-| Path | Contents |
+### Authentication and security
+
+Firebase Auth supplies the signed identity claim. Firestore Rules check who
+can read or write each record. The session gate routes the client based on the
+saved role and verification state.
+
+The diagram below shows the **PR #4** flow, including Google sign-in and
+role-locked legacy profile completion.
+
+```mermaid
+flowchart TD
+    Password["Email and password"] --> Auth["Firebase Authentication"]
+    Google["Google Sign-In"] --> Auth
+    Auth --> Session["Session startup checks signed claims and saved profile"]
+    Session -->|Email verification required| Verify["Verification screen"]
+    Session -->|Required profile fields missing| Repair["Role-locked profile completion"]
+    Session -->|Verified and complete| Dashboard["Student or employer dashboard"]
+    Repair -->|Save to the same UID| Session
+    Dashboard --> Requests["Protected Firestore operations"]
+    Requests --> Rules["Rules check verification, completeness, role, and ownership"]
+```
+
+Explicit **Connect Google** reauthenticates a password account and preserves its
+UID. Ordinary Google sign-in can also follow Firebase's trusted-provider
+resolution. Historical chat access requires trustworthy recorded ownership.
+See the [security baseline](docs/SECURITY_HARDENING.md) and
+[operator runbook](docs/OPERATOR_RUNBOOK.md).
+
+## Environments and release status
+
+| Surface | Verified scope |
 | --- | --- |
-| `lib/screens/` | Authentication, student, employer, chat, and community flows |
-| `firestore.rules`, `firestore.indexes.json` | Data authorization and indexes |
-| `firebase.emulator.json`, `firebase.test.json` | Separate demo projects for development and test execution |
-| `test/`, `tool/` | Flutter and Firestore tests, signing checks, and build tools |
+| [Production Web](https://pallijob-1.web.app/) | Current production application. The approved `51d5af6` ownership-only Firestore rules are deployed. |
+| [Staging Web](https://pallijob-staging-34849.web.app/) | Staging preview for dedicated test accounts and synthetic data. |
+| [Default branch](https://github.com/JiwanKoirala/pallijob/tree/main) | The merged `51d5af6` security baseline includes verified-session handling, account recovery, chat ownership hardening, and Android release-signing checks. |
+| [PR #4](https://github.com/JiwanKoirala/pallijob/pull/4) | Google Sign-In and explicit linking, separate Firebase build environments, profile completeness, and UID-preserving legacy repair. These application changes are pending merge and production rollout. |
+
+## Engineering results
+
+The following results were recorded on the **PR #4 integration branch**:
+
+| Check | Verified result |
+| --- | --- |
+| Flutter suite | **279 tests passed** |
+| Firestore Rules | **38 checkpoints passed per variant**, standard and ownership-only |
+| Android signing policy | **13 checks passed** |
+| Native Firebase configuration | **5 tests passed** |
+| Staging builds | **Web release, Android debug APK, and iOS simulator build passed** |
+
+The owner verified Google Sign-In on integrated staging Web, Android, and iOS.
+The previous-session check against server-backed Firestore access and the
+non-Gmail Google collision test remain production rollout gates.
+
+## Project structure
+
+```text
+lib/
+  screens/auth/      Sign-in, verification, recovery, and session routing
+  screens/student/   Jobs, applications, CVs, learning, and community
+  screens/employer/  Listings, applicants, and employer workspace
+  screens/chat/      Application conversations and translation
+  theme/             Ocean Blue design system
+android/             Android app, Firebase configuration, and signing checks
+ios/                 iOS app and native integrations
+test/                Flutter, Firestore, and signing regressions
+tool/                Web build tooling
+docs/                Security, operations, and README assets
+firestore.rules      Firestore authorization policy
+```
 
 ## Run locally
 
-Install Flutter 3.47 or newer with the Dart version required by
-`pubspec.yaml`, Chrome, Node.js and npm, the Firebase CLI, and Java. Clone
-this repository after access has been granted, then run these commands.
+Use Flutter with the Dart SDK required by [`pubspec.yaml`](pubspec.yaml).
+Install Chrome, Node.js and npm, the Firebase CLI, and Java for the emulators.
+PR #4's dependency lock requires Flutter 3.47 or newer.
 
 ```sh
 git clone https://github.com/JiwanKoirala/pallijob.git
@@ -63,44 +160,78 @@ npm --prefix test/firestore ci
 firebase emulators:start --config firebase.emulator.json --only auth,firestore --project demo-pallijob-dev
 ```
 
-In a second terminal:
+From another terminal in the repository:
 
 ```sh
 flutter run -d chrome --web-port=7357 --dart-define=PALLIJOB_USE_EMULATORS=true
 ```
 
-Use synthetic accounts. The Auth emulator exposes verification links in its
-output or UI. Keep the same localhost origin and port to restore the browser
-session. The demo switch is for debug Web builds.
+Register synthetic Student and Employer accounts. Use the verification links
+from the Auth emulator output or UI. Keep the same localhost origin and port
+when testing persisted sessions.
 
-## Test and build
+### Development commands
 
 ```sh
 flutter analyze
 flutter test
 npm --prefix test/firestore test
 npm --prefix test/firestore test -- --ownership-only
-python3 test/native_firebase_config_test.py
 ```
 
-The rules suites clear records only in their dedicated demo emulator project.
-For staging Web builds, run `node tool/build_hosting_web.mjs staging`.
-Android and iOS builds require the appropriate Firebase registrations and
-native toolchains. See the [Firebase environment guide](docs/FIREBASE_ENVIRONMENTS.md)
-for installation, environment validation, release signing, deployment, and
-rollback. Verify the target project and selected artifact before any deploy.
+The Firestore rules suites use a separate demo project and clear only its
+isolated test data.
 
-## Security and release status
+### Environment configuration and deployment
 
-See the [security guide](docs/SECURITY_HARDENING.md) for Firestore ownership
-checks, account recovery, and staged rollout. The [operator runbook](docs/OPERATOR_RUNBOOK.md)
-covers moderation and incident handling. The [publication and release checklist](docs/PUBLIC_RELEASE_CHECKLIST.md)
-records outstanding public-repository and production release requirements.
-This README does not announce a production release.
+The `main` Web build uses the checked-in Firebase client configuration.
+PR #4 adds an explicit environment selector and separate native Firebase
+registrations. Keep real accounts, service credentials, and signing material
+out of local demos and Git.
 
-## Licensing and sources
+| Build from `main` | Build from the PR #4 integration branch |
+| --- | --- |
+| `node tool/build_hosting_web.mjs` | `node tool/build_hosting_web.mjs staging` |
+| Output: `build/web/` | Output: `build/web/staging/` |
 
-PalliJob has no project-wide license declaration. Third-party components
-retain their own terms. See [third-party notices](docs/THIRD_PARTY_NOTICES.md)
-for Flutter template assets and where to find dependency notices. Work and visa
-articles link to their official sources in the app.
+For integrated staging native builds with the matching local registrations:
+
+```sh
+python3 tool/firebase_native.py build android staging
+python3 tool/firebase_native.py build ios staging
+```
+
+For an authorized **PR #4 staging Hosting** release, build first, then use the
+generated Hosting config and explicit project ID:
+
+```sh
+firebase deploy --only hosting --config firebase.hosting.staging.local.json --project pallijob-staging-34849
+```
+
+Use the [baseline deployment and rollback guide](docs/SECURITY_HARDENING.md#deployment-and-rollback)
+for the existing production baseline and the
+[PR #4 environment runbook](https://github.com/JiwanKoirala/pallijob/blob/8cf741e88ed120f31c442b8f36310f15537c0e36/docs/FIREBASE_ENVIRONMENTS.md)
+for integrated environment configuration, production build commands, signing,
+and approved release steps.
+
+## Capstone scope and limitations
+
+PalliJob's capstone scope includes role-specific UX, cross-platform delivery,
+Firebase authorization, and compatibility with historical data. Email
+verification confirms inbox control. Student and employer roles are self-selected,
+and employer vetting is outside the current scope. Work and visa guidance links
+to official sources. Native staging builds are available as verified artifacts.
+An App Store or Google Play release has not been announced.
+
+## Contributors and acknowledgments
+
+See the [contributor history](https://github.com/JiwanKoirala/pallijob/graphs/contributors)
+for project contributions. PalliJob uses the Flutter ecosystem and Firebase
+services. Learning resources link to official Korean labor and immigration
+sources. The [third-party notices](https://github.com/JiwanKoirala/pallijob/blob/8cf741e88ed120f31c442b8f36310f15537c0e36/docs/THIRD_PARTY_NOTICES.md)
+identify upstream assets and source material. No project-wide software license
+has been selected.
+
+**Project links** · [Repository](https://github.com/JiwanKoirala/pallijob) ·
+[Issues and feedback](https://github.com/JiwanKoirala/pallijob/issues) ·
+[Maintainer profile](https://github.com/JiwanKoirala)
