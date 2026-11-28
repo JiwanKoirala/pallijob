@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/account_recovery.dart';
+import 'package:pallijob/screens/auth/google_account_link.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'employer_presentation.dart';
@@ -12,12 +13,14 @@ class EmployerProfile {
     required this.email,
     required this.companyName,
     required this.contactInfo,
+    this.googleLinked = false,
   });
 
   final String? fullName;
   final String? email;
   final String companyName;
   final String contactInfo;
+  final bool googleLinked;
 }
 
 abstract interface class EmployerProfileService {
@@ -58,6 +61,9 @@ class FirestoreEmployerProfileService implements EmployerProfileService {
           ? _stringValue(data['companyName'])
           : _stringValue(data['businessName']),
       contactInfo: _stringValue(data['contactInfo']),
+      googleLinked: user.providerData.any(
+        (provider) => provider.providerId == 'google.com',
+      ),
     );
   }
 
@@ -213,11 +219,8 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
         actions: [
           IconButton(
             tooltip: '로그인 이메일 변경',
-            onPressed: () => showAccountRecovery(
-              context,
-              isEmployer: true,
-              correctEmail: true,
-            ),
+            onPressed: () =>
+                showSignInEmailManagement(context, isEmployer: true),
             icon: const Icon(Icons.alternate_email),
           ),
         ],
@@ -290,6 +293,26 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
                       icon: Icons.verified_user_outlined,
                       label: '계정 유형',
                       value: '고용주',
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      key: const ValueKey('employer-google-link'),
+                      onPressed: profile.googleLinked
+                          ? null
+                          : () => showGoogleAccountLinkDialog(
+                              context,
+                              isEmployer: true,
+                            ),
+                      icon: Icon(
+                        profile.googleLinked
+                            ? Icons.verified_outlined
+                            : Icons.link_rounded,
+                      ),
+                      label: Text(
+                        profile.googleLinked
+                            ? 'Google connected'
+                            : 'Connect Google',
+                      ),
                     ),
                     const SizedBox(height: 22),
                     TextFormField(

@@ -1,6 +1,6 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/welcome_screen.dart';
+import 'package:pallijob/screens/auth/google_auth_service.dart';
 import 'package:pallijob/screens/notifications/in_app_notification_service.dart';
 import 'package:pallijob/screens/notifications/in_app_notifications_screen.dart';
 import 'package:pallijob/screens/student/community/community_screen.dart';
@@ -253,7 +253,7 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
 
   Future<void> _signOut() async {
     try {
-      await (widget.signOut ?? FirebaseAuth.instance.signOut)();
+      await (widget.signOut ?? signOutPalliJob)();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

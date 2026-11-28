@@ -59,21 +59,23 @@ try {
     await Promise.all([
       setDoc(doc(db, 'users/employer-a'), {
         role: 'employer',
+        fullName: 'Employer A',
         companyName: '\u3000PalliJob Cafe\u00a0',
         businessName: 'Legacy Cafe',
         email: 'private@example.test',
       }),
       setDoc(doc(db, 'users/employer-b'), {
         role: 'employer',
+        fullName: 'Employer B',
         companyName: '\u3000\u00a0',
         businessName: '\t부산 카페\n',
       }),
-      setDoc(doc(db, 'users/student-a'), { role: 'student' }),
-      setDoc(doc(db, 'users/student-b'), { role: 'student' }),
-      setDoc(doc(db, 'users/student-new'), { role: 'student' }),
+      setDoc(doc(db, 'users/student-a'), { role: 'student', fullName: 'Student A' }),
+      setDoc(doc(db, 'users/student-b'), { role: 'student', fullName: 'Student B' }),
+      setDoc(doc(db, 'users/student-new'), { role: 'student', fullName: 'Student New' }),
       setDoc(doc(db, 'users/student-atomic'), {
         role: 'student',
-        fullName: '\u3000김민지\u00a0',
+        fullName: '김민지',
       }),
       setDoc(doc(db, 'jobs/job-a'), {
         employerId: 'employer-a',
@@ -148,7 +150,7 @@ try {
         senderId: 'student-a',
         receiverId: 'employer-a',
         content: 'Orphaned message',
-        timestamp: new Date(),
+        timestamp: new Date('2000-01-01T00:00:00.000Z'),
       },
     );
     await deleteDoc(doc(db, 'applications/deleted-parent_student-a'));
@@ -1092,7 +1094,7 @@ try {
       senderId: 'student-a',
       receiverId: 'employer-a',
       content: 'Invalid timestamp',
-      timestamp: new Date(),
+      timestamp: new Date(0),
     }),
   );
   await assertFails(
@@ -1325,7 +1327,7 @@ try {
     applicantName: longName,
   }));
   await assertSucceeds(updateDoc(doc(studentAtomic, 'users/student-atomic'), {
-    fullName: '\u3000김민지\u00a0',
+    fullName: '김민지',
   }));
   const applicationCv = doc(studentAtomic, 'users/student-atomic/studentCv/current');
   const approvedCv = {
@@ -2092,7 +2094,7 @@ try {
   }).firestore();
   const unverifiedProfile = doc(unverified, 'users/unverified-test');
   await assertSucceeds(setDoc(unverifiedProfile, {
-    role: 'employer', fullName: 'Synthetic Employer',
+    role: 'employer', fullName: 'Synthetic Employer', businessName: 'Synthetic Business',
   }));
   await assertSucceeds(getDoc(unverifiedProfile));
   await assertFails(updateDoc(unverifiedProfile, { role: 'student' }));
@@ -2154,8 +2156,8 @@ try {
   const original = emailOwner(false, originalEmail);
   const prior = emailOwner(true, originalEmail);
   const ownedApplication = 'applications/inbox-library_email-correction-test';
-  await assertFails(setDoc(doc(original, profilePath), { role: 'student', email: correctedEmail }));
-  await assertSucceeds(setDoc(doc(original, profilePath), { role: 'student', email: originalEmail }));
+  await assertFails(setDoc(doc(original, profilePath), { role: 'student', fullName: 'Email owner', email: correctedEmail }));
+  await assertSucceeds(setDoc(doc(original, profilePath), { role: 'student', fullName: 'Email owner', email: originalEmail }));
   await assertFails(updateDoc(doc(original, profilePath), { email: correctedEmail }));
   await assertFails(updateDoc(doc(emailOwner(false, correctedEmail), profilePath), { email: correctedEmail }));
   await assertSucceeds(setDoc(doc(prior, ownedApplication), {
@@ -2173,6 +2175,89 @@ try {
   await assertSucceeds(getDoc(doc(emailOwner(true, correctedEmail), profilePath, 'studentCv', 'current')));
   await assertFails(getDoc(doc(studentB, profilePath, 'studentCv', 'current')));
   console.log('PASS profile email mirrors the verified token and CV ownership remains UID-based');
+
+  const profileRules = environment.authenticatedContext('profile-validation', {
+    email_verified: true,
+    email: 'profile-validation@example.test',
+  }).firestore();
+  const profileDoc = doc(profileRules, 'users/profile-validation');
+  for (const invalid of [
+    { role: 'student' },
+    { role: 'employer' },
+    { role: 'employer', businessName: 'Business' },
+    { role: 'student', fullName: '' },
+    { role: 'student', fullName: ' \t\u3000' },
+    { role: 'student', fullName: 42 },
+    { role: 'employer', fullName: 'Employer' },
+    { role: 'employer', fullName: 'Employer', businessName: '' },
+    { role: 'employer', fullName: 'Employer', businessName: ' \n' },
+    { role: 'employer', fullName: 'Employer', businessName: false },
+    { role: 'admin', fullName: 'Admin' },
+  ]) {
+    await assertFails(setDoc(profileDoc, invalid));
+  }
+  await assertSucceeds(setDoc(profileDoc, {
+    role: 'student', fullName: 'Valid Student', email: 'profile-validation@example.test',
+  }));
+  await assertFails(updateDoc(profileDoc, { role: 'employer' }));
+  await assertFails(updateDoc(profileDoc, { fullName: deleteField() }));
+  const newEmployer = environment.authenticatedContext('new-employer', {
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(setDoc(doc(newEmployer, 'users/new-employer'), {
+    role: 'employer', fullName: 'Valid Employer', businessName: 'Valid Business',
+  }));
+  await assertFails(updateDoc(doc(newEmployer, 'users/new-employer'), { businessName: deleteField() }));
+  const legacyStudentUid = 'legacy-repair-student';
+  const legacyStudentPath = `users/${legacyStudentUid}`;
+  const legacyCvPath = `${legacyStudentPath}/studentCv/current`;
+  const legacyEmployerUid = 'legacy-incomplete';
+  const legacyPath = `users/${legacyEmployerUid}`;
+  const legacyJobPath = 'jobs/legacy-repair-job';
+  const legacyJob = { employerId: legacyEmployerUid, title: 'Synthetic repair test job' };
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await Promise.all([
+      setDoc(doc(db, legacyStudentPath), { role: 'student' }),
+      setDoc(doc(db, legacyCvPath), draft),
+      setDoc(doc(db, legacyPath), { role: 'employer', fullName: 42, businessName: '  ', retained: 'data' }),
+      setDoc(doc(db, legacyJobPath), legacyJob),
+    ]);
+  });
+  const legacyStudent = environment.authenticatedContext(legacyStudentUid, {
+    email_verified: true,
+  }).firestore();
+  const studentProfile = doc(legacyStudent, legacyStudentPath);
+  const studentCv = doc(legacyStudent, legacyCvPath);
+  await assertSucceeds(getDoc(studentProfile));
+  await assertFails(getDoc(studentCv));
+  await assertFails(updateDoc(studentCv, { summary: 'Denied before repair' }));
+  await assertFails(getDocs(collection(legacyStudent, 'jobs')));
+  await assertFails(updateDoc(studentProfile, { role: 'employer', fullName: 'Legacy Student', businessName: 'Example' }));
+  await assertSucceeds(updateDoc(studentProfile, { fullName: 'Legacy Student' }));
+  const repairedStudent = await assertSucceeds(getDoc(studentProfile));
+  assert.equal(repairedStudent.id, legacyStudentUid);
+  assert.equal(repairedStudent.data().role, 'student');
+  assert.deepEqual((await assertSucceeds(getDoc(studentCv))).data(), draft);
+  await assertSucceeds(getDoc(doc(legacyStudent, legacyJobPath)));
+
+  const legacy = environment.authenticatedContext(legacyEmployerUid, {
+    email_verified: true, email: 'legacy@example.test',
+  }).firestore();
+  const ownJob = doc(legacy, legacyJobPath);
+  await assertFails(getDocs(collection(legacy, 'jobs')));
+  await assertFails(updateDoc(ownJob, { title: 'Denied before repair' }));
+  await assertSucceeds(updateDoc(doc(legacy, legacyPath), { email: 'legacy@example.test' }));
+  await assertFails(updateDoc(doc(legacy, legacyPath), { role: 'student', fullName: 'Legacy Employer' }));
+  await assertSucceeds(updateDoc(doc(legacy, legacyPath), { fullName: 'Legacy Employer' }));
+  await assertFails(getDoc(doc(legacy, 'jobs/job-a')));
+  await assertSucceeds(updateDoc(doc(legacy, legacyPath), { businessName: 'Legacy Business' }));
+  const repaired = await assertSucceeds(getDoc(doc(legacy, legacyPath)));
+  assert.equal(repaired.id, legacyEmployerUid);
+  assert.equal(repaired.data().role, 'employer');
+  assert.equal(repaired.data().retained, 'data');
+  assert.deepEqual((await assertSucceeds(getDoc(ownJob))).data(), legacyJob);
+  console.log('PASS required profile fields, in-place student and employer repair, and unchanged CV/job ownership');
 
   await environment.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
