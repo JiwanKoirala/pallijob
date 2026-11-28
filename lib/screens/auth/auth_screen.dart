@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +8,8 @@ import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+
+import 'account_recovery.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -369,6 +373,22 @@ class _AuthScreenState extends State<AuthScreen> {
                                         ),
                                 ),
                         ),
+                        if (!_isRegistering && !_isRepairingProfile)
+                          TextButton(
+                            onPressed: _isBusy
+                                ? null
+                                : () => showAccountRecovery(
+                                    context,
+                                    isEmployer: strings.isEmployer,
+                                    initialEmail: _emailController.text.trim(),
+                                  ),
+                            child: Text(
+                              strings.text(
+                                english: 'Forgot password?',
+                                korean: '비밀번호를 잊으셨나요?',
+                              ),
+                            ),
+                          ),
                         if (_isRepairingProfile &&
                             widget.onProfileSignOut != null)
                           TextButton.icon(
@@ -558,7 +578,7 @@ class _AuthScreenState extends State<AuthScreen> {
         }
         await _saveProfile(
           uid: user.uid,
-          email: (user.email ?? email).trim().toLowerCase(),
+          email: user.email ?? email,
           isNewProfile: false,
         );
         if (!mounted) return;
@@ -583,6 +603,7 @@ class _AuthScreenState extends State<AuthScreen> {
         }
 
         TextInput.finishAutofillContext();
+        unawaited(_sendInitialVerification(user));
         try {
           await _saveProfile(uid: user.uid, email: email, isNewProfile: true);
         } on FirebaseException {
@@ -699,6 +720,14 @@ class _AuthScreenState extends State<AuthScreen> {
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _sendInitialVerification(User user) async {
+    try {
+      await user.sendEmailVerification().timeout(const Duration(seconds: 15));
+    } on Exception {
+      // The verification screen offers resend if the initial delivery fails.
     }
   }
 

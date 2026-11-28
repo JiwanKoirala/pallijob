@@ -139,8 +139,7 @@ class FirestoreApplicationChatService implements ApplicationChatService {
       );
     }
 
-    if (applicationData.containsKey('employerId') &&
-        applicationData['employerId'] != employerId) {
+    if (!matchesRecordedEmployer(applicationData, jobData)) {
       throw const ChatAccessException(
         'The application and job ownership information do not match.',
         koreanMessage: '지원서와 공고의 소유자 정보가 일치하지 않습니다.',

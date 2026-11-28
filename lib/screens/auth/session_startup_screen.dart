@@ -8,12 +8,18 @@ import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
+import 'account_recovery.dart';
 import 'auth_screen.dart';
+import 'email_verification_screen.dart';
 import 'welcome_screen.dart';
 
 const _sessionTimeout = Duration(seconds: 15);
 
 enum SessionDestination { student, employer, completeProfile }
+
+enum _Verification { checking, verified, unverified, unavailable }
+
+typedef VerificationClaim = ({bool verified, String? email});
 
 class SessionStartupScreen extends StatefulWidget {
   const SessionStartupScreen({
@@ -22,12 +28,16 @@ class SessionStartupScreen extends StatefulWidget {
     this.loadRole = _loadRole,
     this.validateSession = _validateSession,
     this.signOut = _signOut,
+    this.emailClaim = _emailClaim,
+    this.syncProfileEmail = _syncProfileEmail,
   });
 
   final Future<Stream<String?>> Function() authChanges;
   final Future<SessionDestination?> Function(String uid) loadRole;
   final Future<bool> Function(String uid) validateSession;
   final Future<void> Function(String uid) signOut;
+  final Future<VerificationClaim> Function(String uid, bool refresh) emailClaim;
+  final Future<void> Function(String uid, String email) syncProfileEmail;
 
   @override
   State<SessionStartupScreen> createState() => _SessionStartupScreenState();
@@ -47,6 +57,15 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
   int _navigationVersion = 0;
   int _restoreAttempt = 0;
   int _connectionAttempt = 0;
+  int _claimAttempt = 0;
+  _Verification _verification = _Verification.checking;
+  Future<bool>? _claimCheck;
+  bool _forceChecking = false;
+  bool _pendingTokenEvent = false;
+  String? _syncedEmail;
+  bool get _hasRole =>
+      _destination == SessionDestination.student ||
+      _destination == SessionDestination.employer;
 
   @override
   void initState() {
@@ -72,7 +91,17 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
           _initialStateTimer?.cancel();
           // The form verifies the selected role and handles profile creation
           // before granting access for an interactive sign-in.
-          if (initial || !_authRouteOpen || _activeUid != null) _restore(uid);
+          if (!initial && uid != null && uid == _activeUid) {
+            if (_hasRole) {
+              if (_claimCheck != null) {
+                _pendingTokenEvent = true;
+              } else {
+                _checkEmailVerification(uid);
+              }
+            }
+          } else if (initial || !_authRouteOpen || _activeUid != null) {
+            _restore(uid);
+          }
         },
         onError: (Object error) {
           receivedInitialState = true;
@@ -98,6 +127,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
         : null;
     _authRouteOpen = loginRole != null;
     final attempt = ++_restoreAttempt;
+    _resetClaim();
     setState(() {
       _activeUid = uid;
       _loginRole = loginRole;
@@ -122,6 +152,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
 
   void _openSession(String uid, SessionDestination destination) {
     ++_restoreAttempt;
+    _resetClaim();
     setState(() {
       _activeUid = uid;
       _destination = destination;
@@ -130,6 +161,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
       _loading = false;
       _failed = false;
     });
+    if (_hasRole) _checkEmailVerification(uid);
   }
 
   void _onAuthenticated(String uid, String role) => _openSession(
@@ -159,6 +191,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
 
   void _showRestoreError() {
     ++_restoreAttempt;
+    _resetClaim();
     setState(() {
       _destination = null;
       _loading = false;
@@ -171,11 +204,18 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
     if (uid == null || _destination == null) return;
 
     try {
-      if (!await widget.validateSession(uid) && mounted && _activeUid == uid) {
+      final valid = await widget.validateSession(uid);
+      if (!mounted || _activeUid != uid) return;
+      if (!valid) {
         await _restore(null);
+      } else if (_hasRole) {
+        await _checkEmailVerification(uid, refresh: true);
       }
     } on Exception {
-      // A temporary connection failure does not sign out a verified session.
+      if (mounted && _activeUid == uid && _hasRole) {
+        _resetClaim();
+        setState(() => _verification = _Verification.unavailable);
+      }
     }
   }
 
@@ -187,12 +227,106 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
     super.dispose();
   }
 
+  User _userForVerification(String uid) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.uid != uid) {
+      throw const FormatException('Session changed');
+    }
+    return user;
+  }
+
+  void _resetClaim() {
+    ++_claimAttempt;
+    _claimCheck = null;
+    _forceChecking = false;
+    _syncedEmail = null;
+    _pendingTokenEvent = false;
+    _verification = _Verification.checking;
+  }
+
+  Future<bool> _checkEmailVerification(String uid, {bool refresh = false}) {
+    if (_claimCheck case final inFlight?) {
+      if (!refresh || _forceChecking) return inFlight;
+    }
+    final attempt = ++_claimAttempt;
+    _forceChecking = refresh;
+    final check = _readClaim(uid, refresh, attempt);
+    _claimCheck = check;
+    return check;
+  }
+
+  Future<bool> _readClaim(String uid, bool refresh, int attempt) async {
+    bool isCurrent() =>
+        mounted && _activeUid == uid && attempt == _claimAttempt;
+    try {
+      final claim = await widget
+          .emailClaim(uid, refresh)
+          .timeout(_sessionTimeout);
+      if (!isCurrent()) return false;
+      setState(() {
+        _verification = claim.verified
+            ? _Verification.verified
+            : _Verification.unverified;
+      });
+      final email = claim.email;
+      if (claim.verified && email != null && email != _syncedEmail) {
+        _syncedEmail = email;
+        unawaited(_syncClaimEmail(uid, email));
+      }
+      return claim.verified;
+    } on FirebaseAuthException catch (error) {
+      if (isCurrent()) {
+        if (_invalidSession(error)) {
+          try {
+            await _signOutOfProfile(uid);
+          } on Exception {
+            if (isCurrent()) {
+              setState(() => _verification = _Verification.unavailable);
+            }
+          }
+        } else {
+          setState(() => _verification = _Verification.unavailable);
+        }
+      }
+      return false;
+    } on Exception {
+      if (isCurrent()) {
+        setState(() => _verification = _Verification.unavailable);
+      }
+      return false;
+    } finally {
+      if (isCurrent()) {
+        _claimCheck = null;
+        _forceChecking = false;
+        final pending = _pendingTokenEvent;
+        _pendingTokenEvent = false;
+        if (pending && _verification != _Verification.unavailable) {
+          _checkEmailVerification(uid);
+        }
+      }
+    }
+  }
+
+  Future<void> _syncClaimEmail(String uid, String email) async {
+    try {
+      await widget.syncProfileEmail(uid, email).timeout(_sessionTimeout);
+    } on Exception {
+      if (mounted && _activeUid == uid && _syncedEmail == email) {
+        _syncedEmail = null; // Retry synchronization on the next claim check.
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final uid = _activeUid;
+    final canOpenDashboard =
+        _hasRole && _verification == _Verification.verified;
     return MaterialApp(
       // Discard the entire route stack on logout or account changes.
       key: ValueKey((
         _navigationVersion,
+        canOpenDashboard,
         _destination,
         _destination == null ? null : _activeUid,
       )),
@@ -200,6 +334,53 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
       title: 'PalliJob',
       theme: OceanBlue.lightTheme(),
       home: switch (_destination) {
+        _ when _hasRole && _verification == _Verification.unavailable =>
+          Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Could not check verification. / 인증 상태를 확인하지 못했습니다.',
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _verification = _Verification.checking);
+                      _checkEmailVerification(uid!, refresh: true);
+                    },
+                    child: const Text('Retry verification / 다시 시도'),
+                  ),
+                  TextButton(
+                    onPressed: () => _signOutOfProfile(uid!),
+                    child: const Text('Sign out / 로그아웃'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        _ when _hasRole && _verification == _Verification.checking =>
+          const Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(
+                semanticsLabel: 'Checking email verification',
+              ),
+            ),
+          ),
+        _ when _hasRole && !canOpenDashboard => Builder(
+          builder: (screenContext) => EmailVerificationScreen(
+            resend: () =>
+                _userForVerification(uid!)
+                    .sendEmailVerification()
+                    .timeout(_sessionTimeout),
+            check: () => _checkEmailVerification(uid!, refresh: true),
+            signOut: () => _signOutOfProfile(uid!),
+            correctEmail: () => showAccountRecovery(
+              screenContext,
+              isEmployer: _destination == SessionDestination.employer,
+              correctEmail: true,
+            ),
+          ),
+        ),
         SessionDestination.student => const StudentDashboardScreen(
           sessionManaged: true,
         ),
@@ -271,7 +452,7 @@ Future<Stream<String?>> _authChanges() async {
   final auth = FirebaseAuth.instance;
   if (kIsWeb) await auth.setPersistence(Persistence.LOCAL);
   // Wait for Firebase's initial event, which comes after restoring credentials.
-  return auth.authStateChanges().map((user) => user?.uid).distinct();
+  return auth.idTokenChanges().map((user) => user?.uid);
 }
 
 Future<bool> _validateSession(String uid) async {
@@ -280,22 +461,15 @@ Future<bool> _validateSession(String uid) async {
   if (user == null || user.uid != uid) return false;
 
   try {
-    final token = await user.getIdToken(true).timeout(_sessionTimeout);
+    final token = await user.getIdToken().timeout(_sessionTimeout);
     if (auth.currentUser?.uid != uid) return false;
     if (token != null) return true;
     await auth.signOut();
     return false;
   } on FirebaseAuthException catch (error) {
-    switch (error.code) {
-      case 'invalid-user-token':
-      case 'user-token-expired':
-      case 'user-disabled':
-      case 'user-not-found':
-        if (auth.currentUser?.uid == uid) await auth.signOut();
-        return false;
-      default:
-        rethrow;
-    }
+    if (!_invalidSession(error)) rethrow;
+    if (auth.currentUser?.uid == uid) await auth.signOut();
+    return false;
   }
 }
 
@@ -321,4 +495,43 @@ Future<SessionDestination?> _loadRole(String uid) async {
   // The existing login flow rejects profiles without a supported role.
   await auth.signOut();
   return null;
+}
+
+bool _invalidSession(FirebaseAuthException error) => const {
+  'invalid-user-token',
+  'user-token-expired',
+  'user-disabled',
+  'user-not-found',
+}.contains(error.code);
+
+Future<VerificationClaim> _emailClaim(String uid, bool refresh) async {
+  final auth = FirebaseAuth.instance;
+  final user = auth.currentUser;
+  if (user == null || user.uid != uid) {
+    throw const FormatException('Session changed');
+  }
+  if (refresh) await user.reload().timeout(_sessionTimeout);
+  final active = auth.currentUser;
+  if (active == null || active.uid != uid) {
+    throw const FormatException('Session changed');
+  }
+  final token = await active.getIdTokenResult(refresh);
+  if (auth.currentUser?.uid != uid) {
+    throw const FormatException('Session changed');
+  }
+  final email = token.claims?['email'];
+  return (
+    verified: token.claims?['email_verified'] == true,
+    email: email is String ? email : null,
+  );
+}
+
+Future<void> _syncProfileEmail(String uid, String email) async {
+  final profile = FirebaseFirestore.instance.collection('users').doc(uid);
+  final snapshot = await profile.get(const GetOptions(source: Source.server));
+  if (FirebaseAuth.instance.currentUser?.uid == uid &&
+      snapshot.exists &&
+      snapshot.data()?['email'] != email) {
+    await profile.update({'email': email});
+  }
 }

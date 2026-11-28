@@ -1,3 +1,4 @@
+import { ownershipOnlyRules } from './ownership_only_rules.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -32,15 +33,22 @@ const rules = fs.readFileSync(
   fileURLToPath(new URL('firestore.rules', root)),
   'utf8',
 );
-const emulator = process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080';
-const [host, rawPort] = emulator.split(':');
+const projectId = 'demo-pallijob-rules-test';
+const mode = process.env.PALLIJOB_RULE_TEST_MODE;
+const ownershipOnly = mode === 'ownership-only';
+if (process.env.PALLIJOB_RULE_TEST_PROJECT !== projectId ||
+    process.env.GCLOUD_PROJECT !== projectId ||
+    process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8187' ||
+    !['enforced', 'ownership-only'].includes(mode)) {
+  throw new Error('Run npm --prefix test/firestore test to start the dedicated rules emulator.');
+}
 const jobACreatedAt = new Date('2026-10-01T00:00:00Z');
 const environment = await initializeTestEnvironment({
-  projectId: 'demo-pallijob-rules',
+  projectId,
   firestore: {
-    host,
-    port: Number(rawPort),
-    rules,
+    host: '127.0.0.1',
+    port: 8187,
+    rules: ownershipOnly ? ownershipOnlyRules(rules) : rules,
   },
 });
 
@@ -108,6 +116,7 @@ try {
       }),
       setDoc(doc(db, 'applications/legacy-job-a_student-b'), {
         jobId: 'job-a',
+        employerId: 'employer-a',
         studentId: 'student-b',
         status: 'pending',
         dateApplied: new Date(),
@@ -145,12 +154,12 @@ try {
     await deleteDoc(doc(db, 'applications/deleted-parent_student-a'));
   });
 
-  const employerA = environment.authenticatedContext('employer-a').firestore();
-  const employerB = environment.authenticatedContext('employer-b').firestore();
-  const studentA = environment.authenticatedContext('student-a').firestore();
-  const studentB = environment.authenticatedContext('student-b').firestore();
-  const studentNew = environment.authenticatedContext('student-new').firestore();
-  const studentAtomic = environment.authenticatedContext('student-atomic').firestore();
+  const employerA = environment.authenticatedContext('employer-a', { email_verified: true }).firestore();
+  const employerB = environment.authenticatedContext('employer-b', { email_verified: true }).firestore();
+  const studentA = environment.authenticatedContext('student-a', { email_verified: true }).firestore();
+  const studentB = environment.authenticatedContext('student-b', { email_verified: true }).firestore();
+  const studentNew = environment.authenticatedContext('student-new', { email_verified: true }).firestore();
+  const studentAtomic = environment.authenticatedContext('student-atomic', { email_verified: true }).firestore();
   const signedOut = environment.unauthenticatedContext().firestore();
 
   const postsPath = 'communityPosts';
@@ -178,7 +187,7 @@ try {
       });
     }
   });
-  const noProfile = environment.authenticatedContext('community-missing-profile').firestore();
+  const noProfile = environment.authenticatedContext('community-missing-profile', { email_verified: true }).firestore();
   const newestPosts = (db, ...constraints) => query(
     collection(db, postsPath),
     where('state', '==', 'visible'),
@@ -894,7 +903,7 @@ try {
   await assertSucceeds(employerMessageBatch.commit());
   for (const uid of ['student-a', 'employer-a']) {
     // Reopen the conversation with a fresh client and read persisted messages.
-    const db = environment.authenticatedContext(uid).firestore();
+    const db = environment.authenticatedContext(uid, { email_verified: true }).firestore();
     const history = await assertSucceeds(getDocsFromServer(query(
       collection(db, 'applications/job-a_student-a/messages'),
       orderBy('timestamp'),
@@ -2039,12 +2048,15 @@ try {
       timestamp: serverTimestamp(),
     }));
     for (const uid of ['employer-a', studentId]) {
-      const freshClient = environment.authenticatedContext(uid).firestore();
+      const freshClient = environment.authenticatedContext(uid, { email_verified: true }).firestore();
+      const message = await assertSucceeds(getDoc(doc(freshClient, path, 'employer-reply')));
+      assert.equal(message.data()?.content, reply);
       const history = await assertSucceeds(getDocsFromServer(
         query(collection(freshClient, path), orderBy('timestamp')),
       ));
       assert.deepEqual(history.docs.map((message) => message.data().content), [reply]);
     }
+    await assertFails(getDoc(doc(employerB, path, 'employer-reply')));
     await assertFails(getDocsFromServer(collection(employerB, path)));
   }
 
@@ -2057,6 +2069,133 @@ try {
     content: 'Unavailable conversation',
     timestamp: serverTimestamp(),
   }));
+  const ambiguousPath = 'applications/legacy-unbound/messages';
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'applications/legacy-unbound'), {
+      jobId: 'inbox-cafe', studentId: 'student-a', status: 'pending',
+    });
+    await setDoc(doc(db, ambiguousPath, 'historical'), {
+      senderId: 'student-a', receiverId: 'employer-a', content: 'Synthetic history',
+    });
+  });
+  for (const client of [studentA, employerA, employerB, studentB, signedOut]) {
+    await assertFails(getDoc(doc(client, ambiguousPath, 'historical')));
+    await assertFails(getDocsFromServer(collection(client, ambiguousPath)));
+    await assertFails(setDoc(doc(client, ambiguousPath, 'new'), {
+      senderId: 'student-a', receiverId: 'employer-a',
+      content: 'Synthetic message', timestamp: serverTimestamp(),
+    }));
+  }
+  const unverified = environment.authenticatedContext('unverified-test', {
+    email_verified: false,
+  }).firestore();
+  const unverifiedProfile = doc(unverified, 'users/unverified-test');
+  await assertSucceeds(setDoc(unverifiedProfile, {
+    role: 'employer', fullName: 'Synthetic Employer',
+  }));
+  await assertSucceeds(getDoc(unverifiedProfile));
+  await assertFails(updateDoc(unverifiedProfile, { role: 'student' }));
+  await assertFails(updateDoc(unverifiedProfile, { employerApproved: true }));
+  if (ownershipOnly) {
+    await assertSucceeds(getDocs(collection(unverified, 'jobs')));
+    await assertFails(getDocsFromServer(collection(unverified, ambiguousPath)));
+    console.log('PASS ownership-only rollout supports old sessions without opening ambiguous history');
+  } else {
+    await assertFails(getDocs(collection(unverified, 'jobs')));
+    await assertFails(setDoc(doc(unverified, 'jobs/unverified-test-job'), {
+      employerId: 'unverified-test', title: 'Synthetic job',
+      requirements: 'None', description: 'Synthetic description',
+      location: 'Synthetic location', createdAt: serverTimestamp(),
+    }));
+    const unverifiedParticipant = environment.authenticatedContext('student-a', {
+      email_verified: false,
+    }).firestore();
+    await assertFails(getDocsFromServer(
+      collection(unverifiedParticipant, 'applications/inbox-cafe_student-a/messages'),
+    ));
+    const unverifiedEmployer = environment.authenticatedContext('employer-a', {
+      email_verified: false,
+    }).firestore();
+    const protectedApplication = 'applications/inbox-cafe_student-a';
+    await assertFails(updateDoc(doc(unverifiedEmployer, 'jobs/inbox-cafe'), { title: 'Synthetic edit' }));
+    await assertFails(setDoc(doc(unverifiedParticipant, 'applications/inbox-library_student-a'), {
+      jobId: 'inbox-library', studentId: 'student-a', employerId: 'employer-a',
+      verifiedEmployerId: 'employer-a', status: 'pending', dateApplied: serverTimestamp(),
+    }));
+    for (const status of ['accepted', 'rejected']) {
+      await assertFails(updateDoc(doc(unverifiedEmployer, protectedApplication), { status }));
+    }
+    await assertFails(getDoc(doc(unverifiedParticipant, protectedApplication)));
+    await assertFails(setDoc(doc(unverifiedParticipant, protectedApplication, 'messages', 'unverified'), {
+      senderId: 'student-a', receiverId: 'employer-a', content: 'Synthetic message',
+      timestamp: serverTimestamp(),
+    }));
+    const privateCv = doc(unverifiedParticipant, 'users/student-a/studentCv/current');
+    await assertFails(getDoc(privateCv));
+    await assertFails(setDoc(privateCv, { schemaVersion: 1, summary: 'Synthetic CV' }));
+    await assertFails(getDocs(collection(unverifiedParticipant, 'users/student-a/notifications')));
+    await assertFails(getDocs(query(collection(unverifiedParticipant, 'communityPosts'),
+      where('state', '==', 'visible'), limit(10))));
+    await assertFails(setDoc(doc(collection(unverifiedParticipant, 'communityPosts')), {
+      authorUid: 'student-a', state: 'visible', category: 'general',
+      title: 'Synthetic post', body: 'Synthetic text', createdAt: serverTimestamp(),
+    }));
+
+    console.log('PASS unverified users can recover profiles but cannot use protected features');
+  }
+
+  const emailOwner = (verified, email) => environment.authenticatedContext('email-correction-test', {
+    email_verified: verified, email,
+  }).firestore();
+  const profilePath = 'users/email-correction-test';
+  const originalEmail = 'original@example.test';
+  const correctedEmail = 'corrected@example.test';
+  const original = emailOwner(false, originalEmail);
+  const prior = emailOwner(true, originalEmail);
+  const ownedApplication = 'applications/inbox-library_email-correction-test';
+  await assertFails(setDoc(doc(original, profilePath), { role: 'student', email: correctedEmail }));
+  await assertSucceeds(setDoc(doc(original, profilePath), { role: 'student', email: originalEmail }));
+  await assertFails(updateDoc(doc(original, profilePath), { email: correctedEmail }));
+  await assertFails(updateDoc(doc(emailOwner(false, correctedEmail), profilePath), { email: correctedEmail }));
+  await assertSucceeds(setDoc(doc(prior, ownedApplication), {
+    jobId: 'inbox-library', studentId: 'email-correction-test',
+    employerId: 'employer-a', verifiedEmployerId: 'employer-a',
+    status: 'pending', dateApplied: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(prior, profilePath, 'studentCv', 'current'), {
+    schemaVersion: 1, summary: 'Synthetic CV under the same owner',
+  }));
+  const corrected = emailOwner(true, correctedEmail);
+  await assertSucceeds(getDoc(doc(corrected, ownedApplication)));
+  await assertSucceeds(updateDoc(doc(corrected, profilePath), { email: correctedEmail }));
+  await assertFails(updateDoc(doc(studentB, profilePath), { email: correctedEmail }));
+  await assertSucceeds(getDoc(doc(emailOwner(true, correctedEmail), profilePath, 'studentCv', 'current')));
+  await assertFails(getDoc(doc(studentB, profilePath, 'studentCv', 'current')));
+  console.log('PASS profile email mirrors the verified token and CV ownership remains UID-based');
+
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const [id, data] of [
+      ['legacy-recorded', { employerId: 'employer-a' }],
+      ['legacy-conflict', { employerId: 'employer-b', verifiedEmployerId: 'employer-a' }],
+    ]) {
+      await setDoc(doc(db, 'applications', id), {
+        jobId: 'inbox-cafe', studentId: 'student-a', status: 'pending', ...data,
+      });
+    }
+  });
+  await assertFails(getDoc(doc(employerA, 'applications/legacy-recorded')));
+  await assertSucceeds(getDoc(doc(studentA, 'applications/legacy-recorded')));
+  await assertSucceeds(getDocsFromServer(collection(employerA, 'applications/legacy-recorded/messages')));
+  await assertFails(getDocsFromServer(collection(employerB, 'applications/legacy-recorded/messages')));
+  for (const client of [employerA, employerB, studentA]) {
+    await assertFails(getDocsFromServer(collection(client, 'applications/legacy-conflict/messages')));
+  }
+  console.log('PASS legacy parent access requires a trusted inbox snapshot and conflicting chat ownership is denied');
+
+  console.log('PASS ambiguous legacy history denies reads, queries and writes');
+
   console.log('PASS eligible inbox threads retain separate server history and unavailable chat is denied');
 
   console.log('PASS employer application GET and LIST require verifiedEmployerId and an employer profile');
@@ -2078,7 +2217,7 @@ try {
   console.log('PASS only application participants can read and send messages');
   console.log('PASS chat messages enforce participant identity, schema, and immutability');
   console.log('PASS deleted applications and missing jobs deny chat access');
-  console.log('PASS legacy applications without employerId use the owning job safely');
+  console.log('PASS legacy applications with recorded ownership retain authorized chat access');
   console.log('PASS verifiedEmployerId is required on create, bound to the job owner, immutable, and retained after job deletion');
   console.log('PASS unverified application batches create neither document and a Phase 1 retry reaches the verified employer inbox');
   console.log('PASS verified employer and student history survives job deletion and replacement without disclosure to unrelated employers');

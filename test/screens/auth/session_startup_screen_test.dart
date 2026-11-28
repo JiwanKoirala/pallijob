@@ -3,12 +3,177 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/screens/auth/auth_screen.dart';
+import 'package:pallijob/screens/auth/email_verification_screen.dart';
 import 'package:pallijob/screens/auth/session_startup_screen.dart';
 import 'package:pallijob/screens/auth/welcome_screen.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
 
 void main() {
+  testWidgets('a token event received during a claim check is applied', (
+    tester,
+  ) async {
+    final auth = StreamController<String?>();
+    addTearDown(auth.close);
+    final firstClaim = Completer<VerificationClaim>();
+    var reads = 0;
+    await tester.pumpWidget(
+      _session(
+        authChanges: () async => auth.stream,
+        loadRole: (_) async => SessionDestination.employer,
+        emailClaim: (_, _) async =>
+            ++reads == 1 ? firstClaim.future : (verified: false, email: null),
+      ),
+    );
+    auth.add('same-account');
+    await tester.pump();
+    auth.add('same-account');
+    await tester.pump();
+    firstClaim.complete((verified: true, email: null));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(find.byType(EmailVerificationScreen), findsOneWidget);
+    expect(find.byType(EmployerDashboardScreen), findsNothing);
+  });
+
+  testWidgets(
+    'same-account token events close and reopen protected navigation',
+    (tester) async {
+      final auth = StreamController<String?>();
+      addTearDown(auth.close);
+      var verified = true;
+      final synchronized = <(String, String)>[];
+      var email = 'original@example.test';
+      await tester.pumpWidget(
+        _session(
+          authChanges: () async => auth.stream,
+          loadRole: (_) async => SessionDestination.employer,
+          emailClaim: (_, refresh) async {
+            expect(refresh, isFalse);
+            return (verified: verified, email: email);
+          },
+          syncProfileEmail: (uid, value) async =>
+              synchronized.add((uid, value)),
+        ),
+      );
+      auth.add('same-account');
+      await tester.pumpAndSettle();
+      expect(find.byType(EmployerDashboardScreen), findsOneWidget);
+      verified = false;
+      auth.add('same-account');
+      await tester.pumpAndSettle();
+      expect(find.byType(EmployerDashboardScreen), findsNothing);
+      expect(find.byType(EmailVerificationScreen), findsOneWidget);
+      verified = true;
+      email = 'corrected@example.test';
+      auth.add('same-account');
+      await tester.pumpAndSettle();
+      expect(find.byType(EmployerDashboardScreen), findsOneWidget);
+      expect(synchronized, [
+        ('same-account', 'original@example.test'),
+        ('same-account', 'corrected@example.test'),
+      ]);
+    },
+  );
+
+  testWidgets(
+    'resume refresh failure closes protected routes until retry succeeds',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      var fail = true;
+      var forcedChecks = 0;
+      await tester.pumpWidget(
+        _session(
+          authChanges: () async => Stream.value('existing-employer'),
+          loadRole: (_) async => SessionDestination.employer,
+          emailClaim: (_, refresh) async {
+            if (refresh) {
+              forcedChecks++;
+              if (fail) throw TimeoutException('Synthetic refresh failure');
+            }
+            return (verified: true, email: null);
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(EmployerDashboardScreen), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.byType(EmployerDashboardScreen), findsNothing);
+      expect(find.text('Retry verification / 다시 시도'), findsOneWidget);
+      fail = false;
+      await tester.tap(find.text('Retry verification / 다시 시도'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EmployerDashboardScreen), findsOneWidget);
+      expect(forcedChecks, 2);
+    },
+  );
+
+  testWidgets(
+    'an unverified restored account stays off the dashboard and can sign out',
+    (tester) async {
+      final auth = StreamController<String?>();
+      addTearDown(auth.close);
+      String? signedOutUid;
+      await tester.pumpWidget(
+        _session(
+          authChanges: () async => auth.stream,
+          loadRole: (_) async => SessionDestination.employer,
+          emailClaim: (_, _) async => (verified: false, email: null),
+          signOut: (uid) async {
+            signedOutUid = uid;
+            auth.add(null);
+          },
+        ),
+      );
+      auth.add('unverified-test');
+      await tester.pumpAndSettle();
+      expect(find.byType(EmailVerificationScreen), findsOneWidget);
+      expect(find.byType(EmployerDashboardScreen), findsNothing);
+      await tester.tap(find.text('Sign out / 로그아웃'));
+      await tester.pumpAndSettle();
+      expect(signedOutUid, 'unverified-test');
+      expect(find.byType(EmailVerificationScreen), findsNothing);
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets('verification screen checks status and rate limits resend', (
+    tester,
+  ) async {
+    var resendCount = 0;
+    var checkCount = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EmailVerificationScreen(
+          resend: () async {
+            resendCount++;
+          },
+          check: () async => ++checkCount > 1,
+          signOut: () async {},
+        ),
+      ),
+    );
+    final resend = find.text('Resend email / 이메일 다시 보내기');
+    await tester.tap(resend);
+    await tester.pumpAndSettle();
+    expect(resendCount, 1);
+    expect(resend, findsNothing);
+    final check = find.text('Check verification / 인증 확인');
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('still pending'), findsOneWidget);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('still pending'), findsNothing);
+    await tester.pump(const Duration(seconds: 60));
+    expect(resend, findsOneWidget);
+    await tester.tap(resend);
+    await tester.pumpAndSettle();
+    expect(resendCount, 2);
+  });
+
   testWidgets(
     'waits for session and role before showing the employer dashboard',
     (tester) async {
@@ -16,7 +181,7 @@ void main() {
       addTearDown(auth.close);
       final destination = Completer<SessionDestination?>();
       await tester.pumpWidget(
-        SessionStartupScreen(
+        _session(
           authChanges: () async => auth.stream,
           loadRole: (uid) {
             expect(uid, 'employer-1');
@@ -43,7 +208,7 @@ void main() {
   ) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(
-      SessionStartupScreen(
+      _session(
         authChanges: () async => Stream.value('student-1'),
         loadRole: (_) async => SessionDestination.student,
         validateSession: (uid) async {
@@ -70,7 +235,7 @@ void main() {
       tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
     );
     await tester.pumpWidget(
-      SessionStartupScreen(authChanges: () async => Stream.value(null)),
+      _session(authChanges: () async => Stream.value(null)),
     );
     await tester.pumpAndSettle();
 
@@ -88,7 +253,7 @@ void main() {
   testWidgets('temporary startup failure can be retried', (tester) async {
     var attempts = 0;
     await tester.pumpWidget(
-      SessionStartupScreen(
+      _session(
         authChanges: () async {
           if (attempts++ == 0) throw TimeoutException('Network unavailable');
           return Stream.value(null);
@@ -109,7 +274,7 @@ void main() {
       addTearDown(auth.close);
       final loadedUsers = <String>[];
       await tester.pumpWidget(
-        SessionStartupScreen(
+        _session(
           authChanges: () async => auth.stream,
           loadRole: (uid) async {
             loadedUsers.add(uid);
@@ -159,7 +324,7 @@ void main() {
     addTearDown(auth.close);
     final oldRole = Completer<SessionDestination?>();
     await tester.pumpWidget(
-      SessionStartupScreen(
+      _session(
         authChanges: () async => auth.stream,
         loadRole: (uid) async => uid == 'old' ? oldRole.future : null,
       ),
@@ -179,7 +344,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      SessionStartupScreen(
+      _session(
         authChanges: () async => Stream.value('incomplete'),
         loadRole: (_) async => SessionDestination.completeProfile,
       ),
@@ -204,7 +369,7 @@ void main() {
         final signOut = Completer<void>();
         var calls = 0;
         await tester.pumpWidget(
-          SessionStartupScreen(
+          _session(
             authChanges: () async => auth.stream,
             loadRole: (uid) async => uid == 'incomplete'
                 ? SessionDestination.completeProfile
@@ -286,7 +451,7 @@ void main() {
   ) async {
     var calls = 0;
     await tester.pumpWidget(
-      SessionStartupScreen(
+      _session(
         authChanges: () async => Stream.value('incomplete'),
         loadRole: (_) async => SessionDestination.completeProfile,
         signOut: (_) async {
@@ -328,3 +493,19 @@ void main() {
     expect(find.text('고용주 계정 만들기'), findsOneWidget);
   });
 }
+
+SessionStartupScreen _session({
+  required Future<Stream<String?>> Function() authChanges,
+  Future<SessionDestination?> Function(String)? loadRole,
+  Future<bool> Function(String)? validateSession,
+  Future<void> Function(String)? signOut,
+  Future<VerificationClaim> Function(String, bool)? emailClaim,
+  Future<void> Function(String, String)? syncProfileEmail,
+}) => SessionStartupScreen(
+  authChanges: authChanges,
+  loadRole: loadRole ?? (_) async => null,
+  validateSession: validateSession ?? (_) async => true,
+  signOut: signOut ?? (_) async {},
+  emailClaim: emailClaim ?? (_, _) async => (verified: true, email: null),
+  syncProfileEmail: syncProfileEmail ?? (_, _) async {},
+);

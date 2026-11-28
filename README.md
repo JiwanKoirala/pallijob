@@ -1,58 +1,63 @@
-# pallijob
+# PalliJob
 
-A new Flutter project.
+PalliJob is a Flutter capstone app that connects international students in South Korea with part-time employers. Students often have to piece together job listings, workplace expectations, and visa guidance across different services and languages. PalliJob brings those tasks together and gives employers a place to manage listings and applications.
 
-## Getting Started
+## What the app does
 
-This project is a starting point for a Flutter application.
+| Students | Employers |
+| --- | --- |
+| Browse and filter jobs, read work and visa guidance, translate Korean job details on supported mobile devices | Post, edit, and manage jobs |
+| Prepare a private CV, choose whether to attach it, apply, and track application status | Review applications, view submitted CVs, and accept or reject applicants |
+| Practice interviews and workplace Korean, use the work FAQ, and participate in the student community | Open eligible application chats and receive application notifications |
 
-A few resources to get you started if this is your first Flutter project:
+Both roles use email/password authentication, persistent sessions, application chat, and in-app notifications. Chat translation runs on supported Android and iOS devices. Email verification confirms control of an inbox. Student and employer roles are currently self-selected.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Architecture
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Flutter handles the Android, iOS, and web interfaces. Firebase Authentication manages identity and sessions. Cloud Firestore stores profiles, jobs, applications, messages, notifications, CVs, and community content. Firestore Security Rules enforce ownership and control access to verified accounts. Firebase Hosting serves the web build. Native ML Kit translates on device after downloading the language models.
 
-## Build and release Firebase Hosting
+| Path | Contents |
+| --- | --- |
+| `lib/screens/` | Auth, student, employer, chat, and notification flows |
+| `lib/theme/` | Shared Ocean Blue components and styles |
+| `firestore.rules`, `firestore.indexes.json` | Database access and indexes |
+| `firebase.emulator.json`, `firebase.test.json` | Separate development and rules-test emulator configurations |
+| `test/` | Flutter and Firestore rules tests |
+| `tool/build_hosting_web.mjs` | Versioned production web build |
+| `docs/SECURITY_HARDENING.md`, `docs/OPERATOR_RUNBOOK.md` | Security rollout, recovery, moderation, and incident procedures |
 
-Run the release build from the repository root with Flutter and Node.js available.
+## Run locally
+
+Install Flutter with the Dart SDK version required by `pubspec.yaml`, Chrome, Node.js and npm, the Firebase CLI, and Java for the Firestore emulator. From the repository root:
 
 ```sh
-node tool/build_hosting_web.mjs
-firebase emulators:start --only hosting --project demo-pallijob-hosting
+flutter pub get
+npm --prefix test/firestore ci
+firebase emulators:start --config firebase.emulator.json --only auth,firestore --project demo-pallijob-dev
 ```
 
-The release build writes `build/web` with a generated version on the bootstrap and Dart entry-point URLs. Hosting revalidates files, including HTML, app assets, and the Flutter service-worker script. The Flutter worker retires existing Flutter caching workers when they update. Firebase Auth continues to use the site's existing browser storage. Keep the same production origin for returning users.
-
-Check the local build in a fresh browser profile and in a profile that previously loaded an older build. Verify the root URL and refresh a nested URL. The Hosting emulator serves the frontend with its configured Firebase project. Use only an approved test account if testing against that project.
-
-After approval, deploy the tested artifact to Hosting only.
+In a second terminal:
 
 ```sh
-firebase deploy --only hosting --project pallijob-1
+flutter run -d chrome --web-port=7357 --dart-define=PALLIJOB_USE_EMULATORS=true
 ```
 
-## Student Community moderation runbook
+Use the same localhost origin and port between test sessions. Create synthetic accounts in the app. Follow verification links from the Auth emulator output or UI. The app's explicit emulator switch is available for debug web builds. The Hosting emulator alone serves files and leaves the app's Auth and Firestore endpoints configured as built. Builds without the switch use the repository's normal Firebase configuration.
 
-Confirm who will review reports, how often they will check the queue, and how long they will retain report notes and hidden content before enabling Community for students. Use existing, authorized project IAM access and confirm the project and database before changing data. Report reasons, notes, and reporter UIDs are private operational data. Keep them out of screenshots, exports, and public messages. There is no in-app moderator role or scheduled review. [Firestore IAM](https://firebase.google.com/docs/firestore/security/iam)
+## Run tests
 
-### Review and act in the Firebase Console
+The Firestore rules command starts and stops a separate emulator. The development emulators may remain running.
 
-1. In **Firestore Database → Data → Query builder**, query the `communityReports` collection. Filter `reviewState == pending`, order by `createdAt` ascending, and limit to 20. The queue uses the composite index in `firestore.indexes.json`. Resolve items to drain the oldest page. An IAM-authorized local tool can use a last-document cursor when it needs to page past pending items.
-2. Open `communityPosts/{postId}`. For a comment report, open `communityPosts/{postId}/communityComments/{commentId}` and check the parent state. Use the IDs on the report to find the target. A report contains no automatic snapshot of the text. If the author deleted it, record that the evidence is unavailable.
-3. To hide offending content, set only the target's `state` to the string `hidden`. This removes the record from student queries. Hiding a post also cuts off student access to its whole thread. Keep the original ID and ownership metadata. Hidden text remains available to authorized operators until handled under the retention policy. To contain sensitive text, an operator can remove the content fields after hiding it. Avoid restoring hidden or deleted records.
-4. If a community write pause is appropriate, create or edit `communityRestrictions/{uid}` using the offending author's UID. Set `writesPausedUntil` to a Firestore **Timestamp**, with a defined end time. New posts, comments, and reports stop until expiry. Reads and author removal remain available. To lift a pause early, remove the restriction document. A malformed restriction record also blocks writes, so check the field type.
-5. Resolve the report by setting `reviewState` to `resolved`, adding a Firestore timestamp `reviewedAt`, and recording a short `outcome` code such as `hidden`, `already_unavailable`, or `no_action`. Preserve the report and receipt while the target is reportable. Removing both reopens reporting for that account and target. If notes must be removed under retention policy, keep the minimal deduplication records.
+```sh
+flutter analyze
+flutter test
+npm --prefix test/firestore test
+```
 
-The Console supports querying, opening the exact document path, editing these fields, and manually deleting individual documents with suitable IAM permissions. [Firestore Console](https://firebase.google.com/docs/firestore/using-console)
+The rule runner uses `firebase.test.json`, `demo-pallijob-rules-test`, and Firestore port 8187. **Cleanup deletes all records in that test emulator project.** The runner rejects development and non-loopback targets. Use synthetic fixtures for code, screenshots, and portfolio demos.
 
-### Clean up a deleted thread
+## Security, limitations, and status
 
-For a handful of replies, open the exact `communityComments` subcollection in the Console and delete the individual documents after confirming that the parent is `deleted`. For repeated cleanup, use an IAM-authorized local tool with Application Default Credentials and an explicitly selected project. The tool should take one reviewed post ID, verify that its state is `deleted`, then query at most 20 comments from that exact subcollection and batch-delete only those documents. Recheck the parent and repeat with a bounded number of batches per run. The first page advances as documents are removed. Stop on error or if the parent is no longer deleted. Keep the post tombstone and handle report and receipt retention separately. Do not use a database-wide collection-group scan or delete the parent from the Console as a shortcut. [Firestore deletion](https://firebase.google.com/docs/firestore/manage-data/delete-data) · [Application Default Credentials](https://firebase.google.com/docs/firestore/data-model)
+Firestore rules restrict private data by role and ownership. Firebase manages password credentials and sessions. Legacy chats without a trustworthy employer association require a reviewed migration before they can be reopened. Email verification does not establish student eligibility or employer identity. Password reset uses a link sent by Firebase. To correct a sign-in address, use the verification screen or profile. Enter the current password and confirm the new address through its verification link. Manual employer approval is a proposal. The visa and work information screens provide guidance and link to official information.
 
-### Verify student access and release readiness
-
-Use an ordinary student test account in an authorized nonproduction environment. Refresh the feed and verify a hidden post is absent, its detail and comments are unavailable, and a hidden comment under a visible post disappears on refresh. Check that the student cannot read the report or edit moderation fields. An IAM Console view cannot verify student permissions. The Emulator suite covers rule denials and atomic report creation. Verify the indexes against a real nonproduction Firestore database before release. [Firestore Emulator differences](https://firebase.google.com/docs/emulator-suite/connect_firestore#how_the_cloud_firestore_emulator_differs_from_production)
+PalliJob is a capstone project. Production security and public repository release require the checks in the security guide. Contributor and institutional approval is required before assigning an open-source license or granting redistribution rights.
