@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
+import 'package:pallijob/screens/employer/employer_presentation.dart';
 import 'package:pallijob/screens/job_posting_terms.dart';
 import 'package:pallijob/screens/student/cv/student_cv_screen.dart';
 import 'package:pallijob/screens/student/job_posting_terms_summary.dart';
@@ -8,6 +9,24 @@ import 'package:pallijob/screens/student/job_application_service.dart';
 import 'package:pallijob/screens/student/student_job_matching.dart';
 import 'package:pallijob/screens/student/job_translation_service.dart';
 import 'package:pallijob/screens/student/student_visa_eligibility_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
+
+AppBar _jobAppBar(String title) => AppBar(
+  title: FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: AlignmentDirectional.centerStart,
+    child: Text(
+      title,
+      style: const TextStyle(
+        color: OceanBlue.navy,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  ),
+  backgroundColor: OceanBlue.surface,
+  foregroundColor: OceanBlue.navy,
+  surfaceTintColor: Colors.transparent,
+);
 
 class StudentJobListingsScreen extends StatefulWidget {
   const StudentJobListingsScreen({
@@ -74,19 +93,8 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
-      appBar: AppBar(
-        title: Text(
-          'Search Jobs',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
-        surfaceTintColor: Colors.transparent,
-      ),
+      backgroundColor: OceanBlue.background,
+      appBar: _jobAppBar('Search Jobs'),
       body: StreamBuilder<List<StudentJobListing>>(
         stream: _jobsStream,
         builder: (context, snapshot) {
@@ -202,30 +210,30 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                               textInputAction: TextInputAction.search,
                               onChanged: (value) =>
                                   setState(() => _searchQuery = value),
-                              decoration: InputDecoration(
+                              decoration: const InputDecoration(
                                 labelText: 'Title or location',
-                                prefixIcon: const Icon(
+                                prefixIcon: Icon(
                                   Icons.search_rounded,
-                                  color: Color(0xFF64816D),
+                                  color: OceanBlue.primary,
                                 ),
                                 filled: true,
-                                fillColor: Colors.white,
+                                fillColor: OceanBlue.surface,
                                 border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFFDCE8DF),
+                                  borderRadius: OceanBlue.controlRadius,
+                                  borderSide: BorderSide(
+                                    color: OceanBlue.border,
                                   ),
                                 ),
                                 enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFFDCE8DF),
+                                  borderRadius: OceanBlue.controlRadius,
+                                  borderSide: BorderSide(
+                                    color: OceanBlue.border,
                                   ),
                                 ),
                                 focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFF247545),
+                                  borderRadius: OceanBlue.controlRadius,
+                                  borderSide: BorderSide(
+                                    color: OceanBlue.primary,
                                     width: 1.5,
                                   ),
                                 ),
@@ -236,6 +244,10 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                               key: const PageStorageKey('job-filters-panel'),
                               child: ExpansionTile(
                                 key: const ValueKey('job-filters'),
+                                leading: const Icon(
+                                  Icons.tune_rounded,
+                                  color: OceanBlue.primary,
+                                ),
                                 title: const Text('Filters'),
                                 childrenPadding: const EdgeInsets.fromLTRB(
                                   12,
@@ -286,7 +298,13 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                                 children: [
                                   for (final filter in activeFilters)
                                     Chip(
-                                      backgroundColor: const Color(0xFFEAF4ED),
+                                      backgroundColor: OceanBlue.selection,
+                                      side: const BorderSide(
+                                        color: OceanBlue.border,
+                                      ),
+                                      labelStyle: const TextStyle(
+                                        color: OceanBlue.navy,
+                                      ),
                                       label: Text(filter),
                                     ),
                                   TextButton(
@@ -306,7 +324,7 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                                   : '${filteredJobs.length} jobs found',
                               style: Theme.of(context).textTheme.titleSmall
                                   ?.copyWith(
-                                    color: const Color(0xFF173B27),
+                                    color: OceanBlue.navy,
                                     fontWeight: FontWeight.w700,
                                   ),
                             ),
@@ -372,12 +390,9 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Card(
-            color: Colors.white,
+            color: OceanBlue.surface,
             elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0xFFE5EEE7)),
-            ),
+            shape: OceanBlue.cardShape,
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Text(
@@ -392,7 +407,7 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
         }
         if (!snapshot.hasData) {
           return const LinearProgressIndicator(
-            color: Color(0xFF247545),
+            color: OceanBlue.primary,
             minHeight: 2,
           );
         }
@@ -413,6 +428,7 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
           key: const PageStorageKey('job-matching-preferences-panel'),
           child: ExpansionTile(
             key: const ValueKey('job-matching-preferences'),
+            leading: const Icon(Icons.adjust_rounded, color: OceanBlue.primary),
             title: const Text('Matching preferences'),
             childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
@@ -427,7 +443,7 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                 child: Text(
                   'Preference matches are informational only and do not determine legal work eligibility.',
                   style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: const Color(0xFF647369)),
+                      ?.copyWith(color: OceanBlue.muted),
                 ),
               ),
               const SizedBox(height: 12),
@@ -539,7 +555,7 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: OceanBlue.surface,
                           ),
                         )
                       : const Text('Save Preferences'),
@@ -770,21 +786,32 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.isEmployerView) return _buildDetails(context);
+
+    return FutureBuilder<JobApplicationStatus>(
+      future: _applicationStatus,
+      builder: (context, snapshot) =>
+          _buildDetails(context, application: snapshot),
+    );
+  }
+
+  Widget _buildDetails(
+    BuildContext context, {
+    AsyncSnapshot<JobApplicationStatus>? application,
+  }) {
     final strings = RoleAwareStrings(isEmployer: widget.isEmployerView);
+    final status = application?.data;
+    final pinApply =
+        status == JobApplicationStatus.canApply ||
+        status == JobApplicationStatus.alreadyApplied;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
-      appBar: AppBar(
-        title: Text(
-          strings.text(english: 'Job Details', korean: '공고 상세 정보'),
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
-        surfaceTintColor: Colors.transparent,
-      ),
+      backgroundColor: OceanBlue.background,
+      appBar: widget.isEmployerView
+          ? employerAppBar(context, '공고 상세 정보')
+          : _jobAppBar('Job Details'),
+      bottomNavigationBar: pinApply
+          ? _ApplyBar(child: _applyButton(application!))
+          : null,
       body: SafeArea(
         top: false,
         child: LayoutBuilder(
@@ -804,43 +831,101 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        _displayContent(
-                          JobInformationField.title,
-                          widget.job.title,
-                        ),
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(
-                              color: const Color(0xFF173B27),
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.5,
-                            ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(
-                            Icons.location_on_outlined,
-                            color: Color(0xFF247545),
-                            size: 20,
+                      Card(
+                        margin: EdgeInsets.zero,
+                        color: OceanBlue.surface,
+                        elevation: 0,
+                        shape: OceanBlue.cardShape,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _displayContent(
+                                  JobInformationField.title,
+                                  widget.job.title,
+                                ),
+                                style: Theme.of(context).textTheme.headlineSmall
+                                    ?.copyWith(
+                                      color: OceanBlue.navy,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.5,
+                                    ),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(
+                                    Icons.location_on_outlined,
+                                    color: OceanBlue.primary,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      widget.job.location,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge
+                                          ?.copyWith(color: OceanBlue.muted),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (widget.job.hourlyWage case final wage?) ...[
+                                const SizedBox(height: 12),
+                                JobHourlyPay(
+                                  wage: wage,
+                                  isEmployer: widget.isEmployerView,
+                                  color: OceanBlue.primary,
+                                ),
+                              ],
+                            ],
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              widget.job.location,
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(color: const Color(0xFF647369)),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SegmentedButton<bool>(
+                        key: const ValueKey('job-language-toggle'),
+                        direction:
+                            MediaQuery.textScalerOf(context).scale(14) > 21
+                            ? Axis.vertical
+                            : Axis.horizontal,
+                        style: SegmentedButton.styleFrom(
+                          foregroundColor: OceanBlue.navy,
+                          selectedForegroundColor: OceanBlue.navy,
+                          backgroundColor: OceanBlue.surface,
+                          selectedBackgroundColor: OceanBlue.selection,
+                          side: const BorderSide(color: OceanBlue.border),
+                        ),
+                        segments: [
+                          ButtonSegment<bool>(
+                            value: false,
+                            label: Text(
+                              strings.text(english: 'Original', korean: '원문'),
                             ),
+                            icon: Icon(Icons.article_outlined),
+                          ),
+                          ButtonSegment<bool>(
+                            value: true,
+                            label: Text(
+                              strings.text(english: 'English', korean: '영어'),
+                            ),
+                            icon: Icon(Icons.translate_rounded),
                           ),
                         ],
+                        selected: {_showEnglish},
+                        onSelectionChanged: (selection) {
+                          final showEnglish = selection.first;
+                          setState(() => _showEnglish = showEnglish);
+                          if (showEnglish) _requestTranslation();
+                        },
                       ),
-                      if (widget.job.hourlyWage case final wage?) ...[
+                      if (_showEnglish) ...[
                         const SizedBox(height: 12),
-                        JobHourlyPay(
-                          wage: wage,
-                          isEmployer: widget.isEmployerView,
-                        ),
+                        _translationStatus(strings),
                       ],
                       if (widget.job.visaRequirements.isNotEmpty) ...[
                         const SizedBox(height: 12),
@@ -887,36 +972,6 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
                               )
                             : strings.schedule(widget.job.schedule!),
                       ),
-                      const SizedBox(height: 24),
-                      SegmentedButton<bool>(
-                        key: const ValueKey('job-language-toggle'),
-                        segments: [
-                          ButtonSegment<bool>(
-                            value: false,
-                            label: Text(
-                              strings.text(english: 'Original', korean: '원문'),
-                            ),
-                            icon: Icon(Icons.article_outlined),
-                          ),
-                          ButtonSegment<bool>(
-                            value: true,
-                            label: Text(
-                              strings.text(english: 'English', korean: '영어'),
-                            ),
-                            icon: Icon(Icons.translate_rounded),
-                          ),
-                        ],
-                        selected: {_showEnglish},
-                        onSelectionChanged: (selection) {
-                          final showEnglish = selection.first;
-                          setState(() => _showEnglish = showEnglish);
-                          if (showEnglish) _requestTranslation();
-                        },
-                      ),
-                      if (_showEnglish) ...[
-                        const SizedBox(height: 12),
-                        _translationStatus(strings),
-                      ],
                       const SizedBox(height: 18),
                       _JobDetailSection(
                         title: strings.text(
@@ -969,17 +1024,17 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
                           icon: const Icon(Icons.info_outline_rounded),
                           label: const Text('Check Visa Eligibility'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF247545),
-                            side: const BorderSide(color: Color(0xFF247545)),
+                            foregroundColor: OceanBlue.primary,
+                            side: const BorderSide(color: OceanBlue.primary),
                             minimumSize: const Size.fromHeight(50),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: OceanBlue.controlRadius,
                             ),
                           ),
                         ),
-                      if (!widget.isEmployerView) ...[
+                      if (application != null && !pinApply) ...[
                         const SizedBox(height: 14),
-                        _applyButton(),
+                        _applyButton(application),
                       ],
                     ],
                   ),
@@ -1082,7 +1137,7 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
             height: 18,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              color: Color(0xFF247545),
+              color: OceanBlue.primary,
             ),
           ),
           const SizedBox(width: 10),
@@ -1177,93 +1232,87 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
     return RegExp(r'[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]').hasMatch(value);
   }
 
-  Widget _applyButton() {
-    return FutureBuilder<JobApplicationStatus>(
-      future: _applicationStatus,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _applicationStatusError(snapshot.error),
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF9B2C2C)),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: () {
-                  setState(() {
-                    _applicationStatus = widget.applicationService.getStatus(
-                      widget.job.id,
-                    );
-                  });
-                },
-                child: const Text('Retry'),
-              ),
-            ],
-          );
-        }
-
-        if (!snapshot.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(color: Color(0xFF247545)),
-          );
-        }
-
-        final status = snapshot.data!;
-        if (status == JobApplicationStatus.alreadyApplied) {
-          return FilledButton.icon(
-            onPressed: null,
-            icon: const Icon(Icons.check_circle_outline_rounded),
-            label: const Text('Applied'),
-          );
-        }
-        if (status == JobApplicationStatus.unauthenticated ||
-            status == JobApplicationStatus.studentRoleRequired) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                status == JobApplicationStatus.unauthenticated
-                    ? 'Sign in with a student account to apply.'
-                    : 'Only student accounts can apply for jobs.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF647369)),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(onPressed: null, child: const Text('Apply for Job')),
-            ],
-          );
-        }
-
-        return SizedBox(
-          height: 54,
-          child: FilledButton.icon(
-            key: const ValueKey('apply-for-job'),
-            onPressed: _isSubmitting ? null : _confirmApplication,
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF247545),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-            icon: _isSubmitting
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.send_outlined),
-            label: Text(_isSubmitting ? 'Applying…' : 'Apply for Job'),
+  Widget _applyButton(AsyncSnapshot<JobApplicationStatus> snapshot) {
+    if (snapshot.hasError) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _applicationStatusError(snapshot.error),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: const Color(0xFF9B2C2C)),
           ),
-        );
-      },
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () {
+              setState(() {
+                _applicationStatus = widget.applicationService.getStatus(
+                  widget.job.id,
+                );
+              });
+            },
+            child: const Text('Retry'),
+          ),
+        ],
+      );
+    }
+
+    if (!snapshot.hasData) {
+      return const Center(
+        child: CircularProgressIndicator(color: OceanBlue.primary),
+      );
+    }
+
+    final status = snapshot.data!;
+    if (status == JobApplicationStatus.alreadyApplied) {
+      return FilledButton.icon(
+        onPressed: null,
+        style: FilledButton.styleFrom(minimumSize: const Size(0, 54)),
+        icon: const Icon(Icons.check_circle_outline_rounded),
+        label: const Text('Applied'),
+      );
+    }
+    if (status == JobApplicationStatus.unauthenticated ||
+        status == JobApplicationStatus.studentRoleRequired) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            status == JobApplicationStatus.unauthenticated
+                ? 'Sign in with a student account to apply.'
+                : 'Only student accounts can apply for jobs.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: OceanBlue.muted),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: null, child: const Text('Apply for Job')),
+        ],
+      );
+    }
+
+    return FilledButton.icon(
+      key: const ValueKey('apply-for-job'),
+      onPressed: _isSubmitting ? null : _confirmApplication,
+      style: FilledButton.styleFrom(
+        backgroundColor: OceanBlue.primary,
+        foregroundColor: OceanBlue.surface,
+        minimumSize: const Size(0, 54),
+        shape: const RoundedRectangleBorder(
+          borderRadius: OceanBlue.controlRadius,
+        ),
+      ),
+      icon: _isSubmitting
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: OceanBlue.surface,
+              ),
+            )
+          : const Icon(Icons.send_outlined),
+      label: Text(_isSubmitting ? 'Applying…' : 'Apply for Job'),
     );
   }
 
@@ -1355,6 +1404,31 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
   }
 }
 
+class _ApplyBar extends StatelessWidget {
+  const _ApplyBar({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: OceanBlue.surface,
+      border: Border(top: BorderSide(color: OceanBlue.border)),
+    ),
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: SizedBox(width: double.infinity, child: child),
+        ),
+      ),
+    ),
+  );
+}
+
 class _ListingsPanel extends StatelessWidget {
   const _ListingsPanel({super.key, required this.child});
 
@@ -1364,27 +1438,22 @@ class _ListingsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       margin: EdgeInsets.zero,
-      color: Colors.white,
+      color: OceanBlue.surface,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE5EEE7)),
-      ),
+      shape: OceanBlue.cardShape,
       child: ExpansionTileTheme(
         data: const ExpansionTileThemeData(
-          iconColor: Color(0xFF247545),
-          collapsedIconColor: Color(0xFF247545),
-          textColor: Color(0xFF173B27),
-          collapsedTextColor: Color(0xFF173B27),
+          iconColor: OceanBlue.primary,
+          collapsedIconColor: OceanBlue.primary,
+          textColor: OceanBlue.navy,
+          collapsedTextColor: OceanBlue.navy,
           tilePadding: EdgeInsets.symmetric(horizontal: 12),
           shape: RoundedRectangleBorder(),
           collapsedShape: RoundedRectangleBorder(),
         ),
         child: ListTileTheme.merge(
-          titleTextStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: const Color(0xFF173B27),
-            fontWeight: FontWeight.w600,
-          ),
+          titleTextStyle: Theme.of(context).textTheme.labelLarge
+              ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w600),
           child: child,
         ),
       ),
@@ -1443,27 +1512,27 @@ class _JobCard extends StatelessWidget {
 
     return Card(
       margin: EdgeInsets.zero,
-      color: Colors.white,
+      color: OceanBlue.surface,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFE5EEE7)),
-      ),
+      shape: OceanBlue.cardShape,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: OceanBlue.cardRadius,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Text(
                       job.title,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                       style: textTheme.titleMedium?.copyWith(
-                        color: const Color(0xFF173B27),
+                        color: OceanBlue.navy,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1471,15 +1540,20 @@ class _JobCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   const Icon(
                     Icons.chevron_right_rounded,
-                    color: Color(0xFF247545),
+                    color: OceanBlue.primary,
                   ),
                 ],
               ),
+              if (job.employerDisplayName case final name?) ...[
+                const SizedBox(height: 4),
+                Text(
+                  name,
+                  style: textTheme.titleSmall?.copyWith(color: OceanBlue.ink),
+                ),
+              ],
               const SizedBox(height: 8),
               DefaultTextStyle(
-                style: textTheme.bodySmall!.copyWith(
-                  color: const Color(0xFF536359),
-                ),
+                style: textTheme.bodySmall!.copyWith(color: OceanBlue.muted),
                 child: Wrap(
                   spacing: 12,
                   runSpacing: 4,
@@ -1492,11 +1566,15 @@ class _JobCard extends StatelessWidget {
               ),
               if (job.hourlyWage case final wage?) ...[
                 const SizedBox(height: 6),
-                JobHourlyPay(wage: wage),
+                JobHourlyPay(wage: wage, color: OceanBlue.primary),
               ],
               if (job.visaRequirements.isNotEmpty) ...[
                 const SizedBox(height: 6),
-                JobVisaChips(codes: job.visaRequirements),
+                JobVisaChips(
+                  codes: job.visaRequirements,
+                  backgroundColor: OceanBlue.background,
+                  foregroundColor: OceanBlue.navy,
+                ),
               ],
               if (matchCount != null) ...[
                 const SizedBox(height: 8),
@@ -1506,13 +1584,13 @@ class _JobCard extends StatelessWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEAF4ED),
-                    borderRadius: BorderRadius.circular(20),
+                    color: OceanBlue.selection,
+                    borderRadius: OceanBlue.controlRadius,
                   ),
                   child: Text(
                     'Matches $matchCount of $preferenceCount preferences',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: const Color(0xFF247545),
+                      color: OceanBlue.navy,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1524,7 +1602,7 @@ class _JobCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF647369), height: 1.4),
+                    ?.copyWith(color: OceanBlue.muted, height: 1.4),
               ),
             ],
           ),
@@ -1543,12 +1621,10 @@ class _JobDetailSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: Colors.white,
+      margin: EdgeInsets.zero,
+      color: OceanBlue.surface,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE5EEE7)),
-      ),
+      shape: OceanBlue.cardShape,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -1557,7 +1633,7 @@ class _JobDetailSection extends StatelessWidget {
             Text(
               title,
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: const Color(0xFF247545),
+                color: OceanBlue.primary,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -1565,7 +1641,7 @@ class _JobDetailSection extends StatelessWidget {
             SelectableText(
               content,
               style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: const Color(0xFF173B27), height: 1.45),
+                  ?.copyWith(color: OceanBlue.navy, height: 1.45),
             ),
           ],
         ),
@@ -1585,9 +1661,9 @@ class _TranslationMessage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFEDF4EF),
+        color: OceanBlue.background,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFDCE8DF)),
+        border: Border.all(color: OceanBlue.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1595,7 +1671,7 @@ class _TranslationMessage extends StatelessWidget {
           Text(
             message,
             style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: const Color(0xFF173B27), height: 1.4),
+                ?.copyWith(color: OceanBlue.navy, height: 1.4),
           ),
           if (action != null) ...[const SizedBox(height: 4), action!],
         ],
@@ -1628,15 +1704,15 @@ class _ListingsState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                const CircularProgressIndicator(color: Color(0xFF247545))
+                const CircularProgressIndicator(color: OceanBlue.primary)
               else
-                Icon(icon, color: const Color(0xFF247545), size: 42),
+                Icon(icon, color: OceanBlue.primary, size: 42),
               const SizedBox(height: 20),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF173B27),
+                  color: OceanBlue.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1645,7 +1721,7 @@ class _ListingsState extends StatelessWidget {
                 message,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF647369), height: 1.45),
+                    ?.copyWith(color: OceanBlue.muted, height: 1.45),
               ),
             ],
           ),
@@ -1679,6 +1755,10 @@ class _JobApplicationDialogState extends State<_JobApplicationDialog> {
         final savedCv = snapshot.data;
         return AlertDialog(
           scrollable: true,
+          backgroundColor: OceanBlue.surface,
+          shape: const RoundedRectangleBorder(
+            borderRadius: OceanBlue.cardRadius,
+          ),
           title: const Text('Apply for this job?'),
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

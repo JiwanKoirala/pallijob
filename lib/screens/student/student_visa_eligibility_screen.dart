@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pallijob/screens/student/student_profile_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 class StudentVisaGuidanceData {
   const StudentVisaGuidanceData({
@@ -118,17 +119,10 @@ class _StudentVisaEligibilityScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: const Text(
-          'Visa Eligibility Guidance',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
+        title: OceanBlue.appBarTitle('Visa Eligibility Guidance'),
+        backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(
@@ -196,17 +190,15 @@ class _StudentVisaEligibilityScreenState
                   Text(
                     'Check work authorization',
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: const Color(0xFF173B27),
+                      color: OceanBlue.navy,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     'This guidance summarizes the information currently in PalliJob. It does not determine legal eligibility.',
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: const Color(0xFF647369),
-                      height: 1.45,
-                    ),
+                    style: Theme.of(context).textTheme.bodyLarge
+                        ?.copyWith(color: OceanBlue.muted, height: 1.45),
                   ),
                   const SizedBox(height: 20),
                   _GuidanceCard(
@@ -219,9 +211,11 @@ class _StudentVisaEligibilityScreenState
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFF8E8),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFEBD9A9)),
+                        color: OceanBlue.amber.withValues(alpha: 0.14),
+                        borderRadius: OceanBlue.controlRadius,
+                        border: Border.all(
+                          color: OceanBlue.amber.withValues(alpha: 0.45),
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,7 +223,7 @@ class _StudentVisaEligibilityScreenState
                           const Text(
                             'Add your visa status to your profile for reference.',
                             style: TextStyle(
-                              color: Color(0xFF5C4A1A),
+                              color: OceanBlue.navy,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -284,11 +278,11 @@ class _StudentVisaEligibilityScreenState
                     icon: const Icon(Icons.open_in_new_rounded),
                     label: const Text('Check HiKorea official guidance'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF247545),
-                      side: const BorderSide(color: Color(0xFF247545)),
+                      foregroundColor: OceanBlue.primary,
+                      side: const BorderSide(color: OceanBlue.primary),
                       minimumSize: const Size.fromHeight(50),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: OceanBlue.controlRadius,
                       ),
                     ),
                   ),
@@ -297,7 +291,7 @@ class _StudentVisaEligibilityScreenState
                     'https://www.hikorea.go.kr/',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Color(0xFF247545),
+                      color: OceanBlue.primary,
                       decoration: TextDecoration.underline,
                     ),
                   ),
@@ -359,18 +353,15 @@ class _GuidanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: Colors.white,
+      color: OceanBlue.surface,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE5EEE7)),
-      ),
+      shape: OceanBlue.cardShape,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: const Color(0xFF247545)),
+            Icon(icon, color: OceanBlue.primary),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -379,13 +370,13 @@ class _GuidanceCard extends StatelessWidget {
                   Text(
                     title,
                     style: Theme.of(context).textTheme.labelLarge
-                        ?.copyWith(color: const Color(0xFF647369)),
+                        ?.copyWith(color: OceanBlue.muted),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     content,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: const Color(0xFF173B27),
+                      color: OceanBlue.navy,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -412,18 +403,14 @@ class _InformationPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = warning
-        ? const Color(0xFFFFF3F0)
-        : const Color(0xFFEDF4EF);
-    final border = warning ? const Color(0xFFF2C8BE) : const Color(0xFFDCE8DF);
-    final foreground = warning
-        ? const Color(0xFF8A3020)
-        : const Color(0xFF173B27);
+    final background = warning ? const Color(0xFFFFF3F0) : OceanBlue.background;
+    final border = warning ? const Color(0xFFF2C8BE) : OceanBlue.border;
+    final foreground = warning ? const Color(0xFF8A3020) : OceanBlue.navy;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: OceanBlue.controlRadius,
         border: Border.all(color: border),
       ),
       child: Column(
@@ -472,11 +459,11 @@ class _GuidanceState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                const CircularProgressIndicator(color: Color(0xFF247545))
+                const CircularProgressIndicator(color: OceanBlue.primary)
               else
                 Icon(
                   icon ?? Icons.info_outline_rounded,
-                  color: const Color(0xFF247545),
+                  color: OceanBlue.primary,
                   size: 36,
                 ),
               const SizedBox(height: 16),
@@ -484,7 +471,7 @@ class _GuidanceState extends StatelessWidget {
                 title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF173B27),
+                  color: OceanBlue.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -493,7 +480,7 @@ class _GuidanceState extends StatelessWidget {
                 message,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF647369), height: 1.45),
+                    ?.copyWith(color: OceanBlue.muted, height: 1.45),
               ),
               if (action != null) ...[const SizedBox(height: 12), action!],
             ],

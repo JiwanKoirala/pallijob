@@ -8,6 +8,7 @@ import 'package:pallijob/screens/student/cv/student_cv.dart';
 import 'package:pallijob/screens/student/job_application_service.dart';
 import 'package:pallijob/screens/student/student_job_matching.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 const job = StudentJobListing(
   id: 'job-1',
@@ -138,6 +139,132 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final (size, title) in [
+    (
+      const Size(390, 844),
+      'Bilingual weekend customer service and event support assistant',
+    ),
+    (const Size(320, 568), '서울 주말 고객 응대 및 행사 운영을 지원하는 아르바이트 모집'),
+  ]) {
+    testWidgets(
+      'search keyboard, long titles and Apply fit at ${size.width} with 2x text',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 20);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.view.resetViewInsets);
+        final listing = StudentJobListing(
+          id: 'long-title',
+          title: title,
+          description: 'Support a busy local team.',
+          location: 'Seoul',
+          requirements: 'Weekend availability.',
+          employerId: 'private-uid',
+          employerDisplayName: size.width == 390 ? 'PalliJob Cafe' : null,
+          createdAt: null,
+          hourlyWage: size.width == 390 ? 12000 : null,
+        );
+        final service = _FakeJobApplicationService(
+          savedCv: (
+            studentId: 'student-1',
+            cv: StudentCv({StudentCvSection.summary: 'Cafe experience'}),
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: OceanBlue.lightTheme(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: StudentJobListingsScreen(
+              jobsStream: Stream.value([listing, secondJob]),
+              preferencesService: _FakeStudentJobPreferencesService(),
+              applicationService: service,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final search = find.byKey(const ValueKey('job-search-field'));
+        await tester.tap(search);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+        await tester.enterText(search, 'Seoul');
+        await tester.pumpAndSettle();
+        expect(tester.testTextInput.isVisible, isTrue);
+        expect(search.hitTestable(), findsOneWidget);
+        expect(find.text('1 job found'), findsOneWidget);
+        expect(find.text('Shop Assistant'), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        FocusManager.instance.primaryFocus?.unfocus();
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        final titleFinder = find.text(title);
+        await tester.scrollUntilVisible(
+          titleFinder,
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(titleFinder).maxLines, 3);
+        expect(
+          find.text('PalliJob Cafe'),
+          size.width == 390 ? findsOneWidget : findsNothing,
+        );
+        expect(find.textContaining('private-uid'), findsNothing);
+        await tester.tap(titleFinder);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<StudentJobDetailsScreen>(
+                find.byType(StudentJobDetailsScreen),
+              )
+              .job,
+          same(listing),
+        );
+        expect(tester.widget<Text>(titleFinder).maxLines, isNull);
+        expect(
+          find.text('Employer name unavailable'),
+          size.width == 320 ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text('₩12,000/hr'),
+          size.width == 390 ? findsOneWidget : findsNothing,
+        );
+        expect(find.byType(NavigationBar), findsNothing);
+
+        final apply = find.byKey(const ValueKey('apply-for-job'));
+        expect(apply.hitTestable(), findsOneWidget);
+        final position = tester.getRect(apply);
+        expect(position.bottom, lessThanOrEqualTo(size.height - 20));
+        await tester.drag(
+          find.byType(SingleChildScrollView).first,
+          const Offset(0, -400),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getRect(apply), position);
+        expect(apply.hitTestable(), findsOneWidget);
+
+        await _openApplicationDialog(tester);
+        final consent = find.byType(CheckboxListTile);
+        expect(tester.widget<CheckboxListTile>(consent).value, isFalse);
+        await tester.ensureVisible(consent);
+        await tester.pumpAndSettle();
+        await tester.tap(consent);
+        await tester.pumpAndSettle();
+        expect(tester.widget<CheckboxListTile>(consent).value, isTrue);
+        await tester.tap(find.byKey(const ValueKey('cancel-job-application')));
+        await tester.pumpAndSettle();
+        expect(service.applyCalls, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('shows loading state while jobs are loading', (tester) async {
@@ -893,9 +1020,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-job-application')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Your saved CV changed'), findsOneWidget);
-    ScaffoldMessenger.of(
-      tester.element(find.byType(StudentJobDetailsScreen)),
-    ).hideCurrentSnackBar();
+    ScaffoldMessenger.of(tester.element(find.byType(StudentJobDetailsScreen)))
+        .hideCurrentSnackBar();
     await tester.pumpAndSettle();
     service.savedCv = (
       studentId: 'student-1',
@@ -989,6 +1115,7 @@ Future<void> _pumpListings(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
+      theme: OceanBlue.lightTheme(),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: textScaler),
         child: child!,
@@ -1017,6 +1144,7 @@ Future<void> _pumpJobDetails(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
+      theme: OceanBlue.lightTheme(),
       home: StudentJobDetailsScreen(job: listing, applicationService: service),
     ),
   );

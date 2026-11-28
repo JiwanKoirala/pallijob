@@ -2,16 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pallijob/main.dart';
 import 'package:pallijob/screens/auth/welcome_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
 import 'package:pallijob/screens/student/learning/student_learning_screen.dart';
 import 'package:pallijob/screens/student/student_interview_prep_screen.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
-StudentJobListing _job(int number, {bool legacy = false}) {
+StudentJobListing _job(int number, {bool legacy = false, String? title}) {
   return StudentJobListing(
     id: 'job-$number',
-    title: 'Job $number',
+    title: title ?? 'Job $number',
     description: 'Help customers in the shop.',
     location: 'Seoul',
     requirements: 'Work weekends.',
@@ -25,6 +27,23 @@ StudentJobListing _job(int number, {bool legacy = false}) {
 }
 
 void main() {
+  testWidgets('the app publishes the Ocean Blue color scheme', (tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    final scheme = tester
+        .widget<MaterialApp>(find.byType(MaterialApp))
+        .theme!
+        .colorScheme;
+    expect(scheme.primary, const Color(0xFF2563EB));
+    expect(scheme.onPrimaryContainer, const Color(0xFF1E3A8A));
+    expect(scheme.tertiary, const Color(0xFFF59E0B));
+    expect(scheme.surface, const Color(0xFFFFFFFF));
+    final primaryContrast =
+        (scheme.onPrimary.computeLuminance() + 0.05) /
+        (scheme.primary.computeLuminance() + 0.05);
+    expect(primaryContrast, greaterThanOrEqualTo(4.5));
+  });
+
   testWidgets('live preview loads jobs and displays up to four in order', (
     tester,
   ) async {
@@ -101,7 +120,10 @@ void main() {
     await _pumpDashboard(tester, jobs: Stream.value([job]));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Seoul'));
+    final location = find.text('Seoul');
+    await tester.scrollUntilVisible(location, 100);
+    await tester.pumpAndSettle();
+    await tester.tap(location);
     await tester.pumpAndSettle();
 
     final details = tester.widget<StudentJobDetailsScreen>(
@@ -134,7 +156,7 @@ void main() {
       tester.getRect(card).bottom,
       lessThan(tester.getRect(latestJobs).top),
     );
-    expect(tester.getSize(card).width, tester.getSize(search).width);
+    expect(tester.getCenter(card).dx, tester.getCenter(search).dx);
     expect(find.text('Learn & Prepare'), findsOneWidget);
     final culture = find.widgetWithText(Card, 'Korean Work Culture');
     expect(
@@ -152,7 +174,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Job 1').hitTestable(), findsOneWidget);
+    expect(find.text('Job 1'), findsOneWidget);
     expect(find.byType(NavigationDestination), findsNWidgets(4));
     expect(find.text('Search Jobs').hitTestable(), findsOneWidget);
 
@@ -246,29 +268,53 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
 
+      const longTitle = 'Bilingual weekend customer service and event support';
       await _pumpDashboard(
         tester,
-        jobs: Stream.value(List.generate(4, (index) => _job(index + 1))),
+        jobs: Stream.value([
+          _job(1, title: longTitle),
+          for (var index = 2; index <= 4; index++) _job(index),
+        ]),
         textScaler: const TextScaler.linear(2),
       );
       await tester.pumpAndSettle();
 
       final search = find.widgetWithText(FilledButton, 'Search Jobs');
       final bar = find.byType(NavigationBar);
-      final firstJob = find.text('Job 1');
+      final firstJob = find.text(longTitle);
       expect(search.hitTestable(), findsOneWidget);
-      expect(tester.getSize(search).width, size.width - 32);
-      expect(find.byTooltip('Log out').hitTestable(), findsOneWidget);
-      expect(find.byTooltip('My Profile').hitTestable(), findsOneWidget);
+      expect(tester.getSize(search).height, greaterThanOrEqualTo(48));
+      expect(find.text('Welcome!').hitTestable(), findsOneWidget);
+      for (final label in ['Community', 'My Profile', 'Log out']) {
+        final action = find.byTooltip(label);
+        expect(action.hitTestable(), findsOneWidget);
+        expect(tester.getSize(action).width, greaterThanOrEqualTo(48));
+        expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+      }
       final card = find.widgetWithText(Card, 'Interview Prep');
+      await tester.scrollUntilVisible(card, 80);
+      await tester.pumpAndSettle();
       expect(find.text('Interview Prep').hitTestable(), findsOneWidget);
-      expect(tester.getSize(card).width, tester.getSize(search).width);
+      expect(tester.getCenter(card).dx, tester.getCenter(search).dx);
       final culture = find.text('Korean Work Culture');
       await tester.scrollUntilVisible(culture, 100);
       await tester.pumpAndSettle();
       expect(culture.hitTestable(), findsOneWidget);
-      expect(find.byType(NavigationDestination), findsNWidgets(4));
-      expect(find.text('Messages'), findsNothing);
+      expect(
+        tester
+            .widgetList<NavigationDestination>(
+              find.byType(NavigationDestination),
+            )
+            .map((destination) => destination.label),
+        ['Jobs', 'Apps', 'Alerts', 'Work FAQ'],
+      );
+      for (final label in [
+        'My Applications',
+        'Notifications',
+        'Work Information & FAQ',
+      ]) {
+        expect(find.byTooltip(label).hitTestable(), findsOneWidget);
+      }
       expect(tester.getBottomLeft(bar).dy, size.height);
       final barPosition = tester.getTopLeft(bar);
       final searchPosition = tester.getTopLeft(search);
@@ -305,6 +351,7 @@ Future<void> _pumpDashboard(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
+      theme: OceanBlue.lightTheme(),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: textScaler,

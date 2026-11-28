@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
+
+import 'employer_presentation.dart';
 
 class EmployerProfile {
   const EmployerProfile({
@@ -202,19 +205,8 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
-      appBar: AppBar(
-        title: const Text(
-          '내 프로필',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
-        surfaceTintColor: Colors.transparent,
-      ),
+      backgroundColor: OceanBlue.background,
+      appBar: employerAppBar(context, '내 프로필'),
       body: SafeArea(
         top: false,
         child: _isLoading
@@ -258,23 +250,12 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      '고용주 정보',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            color: const Color(0xFF173B27),
-                            fontWeight: FontWeight.w700,
-                          ),
+                    const EmployerFormIntro(
+                      title: '고용주 정보',
+                      message: '계정 정보를 확인하고 회사 프로필을 최신 상태로 관리해 주세요.',
+                      icon: Icons.badge_outlined,
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '계정 정보를 확인하고 회사 프로필을 최신 상태로 관리해 주세요.',
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: const Color(0xFF647369),
-                        height: 1.45,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
                     _readOnlyCard(
                       context,
                       icon: Icons.person_outline_rounded,
@@ -342,11 +323,11 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
                       key: const ValueKey('save-employer-profile'),
                       onPressed: _isSaving ? null : _saveProfile,
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF247545),
-                        foregroundColor: Colors.white,
+                        backgroundColor: OceanBlue.primary,
+                        foregroundColor: OceanBlue.surface,
                         minimumSize: const Size.fromHeight(52),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: OceanBlue.controlRadius,
                         ),
                         textStyle: const TextStyle(
                           fontSize: 16,
@@ -359,7 +340,7 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
                               height: 22,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2.5,
-                                color: Colors.white,
+                                color: OceanBlue.surface,
                               ),
                             )
                           : const Text('변경 사항 저장'),
@@ -383,29 +364,13 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
     required String hint,
     required IconData icon,
     String? helperText,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      hintText: hint,
-      helperText: helperText,
-      prefixIcon: Icon(icon, color: const Color(0xFF64816D)),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFDCE8DF)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFDCE8DF)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFF247545), width: 1.5),
-      ),
-      errorMaxLines: 2,
-    );
-  }
+  }) => employerField(
+    label,
+    icon: icon,
+    hint: hint,
+    helper: helperText,
+    multiline: helperText != null,
+  );
 
   static Widget _readOnlyCard(
     BuildContext context, {
@@ -414,17 +379,14 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
     required String value,
   }) {
     return Card(
-      color: Colors.white,
+      color: OceanBlue.surface,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE5EEE7)),
-      ),
+      shape: OceanBlue.cardShape,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(
           children: [
-            Icon(icon, color: const Color(0xFF247545)),
+            Icon(icon, color: OceanBlue.primary),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -433,20 +395,20 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
                   Text(
                     label,
                     style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(color: const Color(0xFF647369)),
+                        ?.copyWith(color: OceanBlue.muted),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     value,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: const Color(0xFF173B27),
+                      color: OceanBlue.navy,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.lock_outline, color: Color(0xFF738078), size: 18),
+            const Icon(Icons.lock_outline, color: OceanBlue.muted, size: 18),
           ],
         ),
       ),
@@ -492,11 +454,11 @@ class _EmployerProfileState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                const CircularProgressIndicator(color: Color(0xFF247545))
+                const CircularProgressIndicator(color: OceanBlue.primary)
               else
                 Icon(
                   icon ?? Icons.info_outline_rounded,
-                  color: const Color(0xFF247545),
+                  color: OceanBlue.primary,
                   size: 36,
                 ),
               const SizedBox(height: 16),
@@ -504,7 +466,7 @@ class _EmployerProfileState extends StatelessWidget {
                 title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF173B27),
+                  color: OceanBlue.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -513,7 +475,7 @@ class _EmployerProfileState extends StatelessWidget {
                 message,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF647369), height: 1.45),
+                    ?.copyWith(color: OceanBlue.muted, height: 1.45),
               ),
               if (action != null) ...[const SizedBox(height: 12), action!],
             ],

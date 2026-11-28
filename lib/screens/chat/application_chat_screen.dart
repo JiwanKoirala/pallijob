@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/job_instance.dart';
 import 'package:pallijob/screens/student/job_translation_service.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'chat_translation_service.dart';
 
@@ -335,16 +336,20 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
   Widget build(BuildContext context) {
     final strings = _strings;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: Text(
+        foregroundColor: OceanBlue.navy,
+        leading: strings.isEmployer && Navigator.canPop(context)
+            ? IconButton(
+                tooltip: '뒤로',
+                onPressed: () => Navigator.maybePop(context),
+                icon: const BackButtonIcon(),
+              )
+            : null,
+        title: OceanBlue.appBarTitle(
           strings.text(english: 'Chat', korean: '채팅'),
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-          ),
         ),
-        backgroundColor: const Color(0xFFF8FBF8),
+        backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
       ),
       body: FutureBuilder<ChatConversation>(
@@ -506,7 +511,8 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
     return SafeArea(
       top: false,
       child: Material(
-        color: Colors.white,
+        color: OceanBlue.surface,
+        shape: const Border(top: BorderSide(color: OceanBlue.border)),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: Column(
@@ -517,12 +523,15 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
                   alignment: Alignment.centerLeft,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                    child: Text(
-                      _validationError ?? _sendError!,
-                      key: const ValueKey('chat-send-error'),
-                      style: const TextStyle(
-                        color: Color(0xFF9B2C2C),
-                        fontSize: 13,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _validationError ?? _sendError!,
+                        key: const ValueKey('chat-send-error'),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ),
@@ -545,7 +554,11 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
                           english: 'Write a message',
                           korean: '메시지를 입력하세요',
                         ),
-                        border: OutlineInputBorder(),
+                        filled: true,
+                        fillColor: OceanBlue.background,
+                        border: OceanBlue.fieldOutline,
+                        enabledBorder: OceanBlue.fieldOutline,
+                        focusedBorder: OceanBlue.focusedFieldOutline,
                         counterText: '',
                         contentPadding: EdgeInsets.symmetric(
                           horizontal: 14,
@@ -557,6 +570,14 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
                   const SizedBox(width: 8),
                   IconButton.filled(
                     key: const ValueKey('send-chat-message'),
+                    style: IconButton.styleFrom(
+                      backgroundColor: OceanBlue.primary,
+                      foregroundColor: OceanBlue.surface,
+                      minimumSize: const Size.square(48),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: OceanBlue.controlRadius,
+                      ),
+                    ),
                     tooltip: strings.text(
                       english: 'Send message',
                       korean: '메시지 보내기',
@@ -568,7 +589,7 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: OceanBlue.surface,
                             ),
                           )
                         : const Icon(Icons.send_rounded),
@@ -670,9 +691,12 @@ class _MessageBubble extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 320),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: isMine ? const Color(0xFFEAF4ED) : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE5EEE7)),
+            color: isMine ? OceanBlue.selection : OceanBlue.surface,
+            borderRadius: OceanBlue.cardRadius.copyWith(
+              bottomLeft: isMine ? null : const Radius.circular(5),
+              bottomRight: isMine ? const Radius.circular(5) : null,
+            ),
+            border: Border.all(color: OceanBlue.border),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -684,15 +708,19 @@ class _MessageBubble extends StatelessWidget {
                       ? '${strings.text(english: 'You', korean: '나')} · $roleLabel'
                       : roleLabel,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: const Color(0xFF247545),
+                    color: OceanBlue.primary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(message.content),
+                Text(
+                  message.content,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: OceanBlue.ink, height: 1.45),
+                ),
                 if (translation != null && isTranslationVisible) ...[
                   const SizedBox(height: 10),
-                  const Divider(height: 1, color: Color(0xFFDCE8DF)),
+                  const Divider(height: 1, color: OceanBlue.border),
                   const SizedBox(height: 8),
                   Text(
                     strings.text(
@@ -700,7 +728,7 @@ class _MessageBubble extends StatelessWidget {
                       korean: '영어 번역',
                     ),
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: const Color(0xFF247545),
+                      color: OceanBlue.primary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -714,7 +742,7 @@ class _MessageBubble extends StatelessWidget {
                 Text(
                   timeLabel,
                   style: Theme.of(context).textTheme.labelSmall
-                      ?.copyWith(color: const Color(0xFF647369)),
+                      ?.copyWith(color: OceanBlue.muted),
                 ),
                 if (isTranslating) ...[
                   const SizedBox(height: 8),
@@ -811,17 +839,17 @@ class _ChatState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (loading)
-              const CircularProgressIndicator(color: Color(0xFF247545))
+              const CircularProgressIndicator(color: OceanBlue.primary)
             else
               const Icon(
                 Icons.chat_bubble_outline_rounded,
-                color: Color(0xFF247545),
+                color: OceanBlue.primary,
                 size: 42,
               ),
             const SizedBox(height: 18),
@@ -829,7 +857,7 @@ class _ChatState extends StatelessWidget {
               title,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: const Color(0xFF173B27),
+                color: OceanBlue.navy,
                 fontWeight: FontWeight.w700,
               ),
             ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/notifications/in_app_notification_service.dart';
 import 'package:pallijob/screens/notifications/in_app_notifications_screen.dart';
@@ -29,6 +30,57 @@ InAppNotification _notification({
 }
 
 void main() {
+  for (final (size, role) in [
+    (const Size(390, 844), InAppNotificationRole.student),
+    (const Size(320, 568), InAppNotificationRole.employer),
+  ]) {
+    testWidgets('long notification labels wrap at ${size.width} with 2x text', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final title = role == InAppNotificationRole.employer
+          ? '서울 주말 고객 응대와 매장 운영을 함께할 아르바이트 모집'
+          : 'Bilingual weekend customer service and event support assistant';
+      final service = FakeInAppNotificationsService(
+        notifications: [
+          InAppNotification(
+            id: 'long-notification',
+            type: InAppNotificationType.newMessage,
+            applicationId: 'application-reference',
+            jobTitle: title,
+            createdAt: _createdAt,
+            readAt: null,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: OceanBlue.lightTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: InAppNotificationsScreen(
+            role: role,
+            notificationsService: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final text = find.textContaining(title);
+      await tester.ensureVisible(text);
+      await tester.pumpAndSettle();
+      expect(text.hitTestable(), findsOneWidget);
+      expect(
+        find.text(role == InAppNotificationRole.employer ? '읽지 않음' : 'Unread'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('shows a loading state while notifications load', (tester) async {
     final pending = Completer<List<InAppNotification>>();
     await tester.pumpWidget(

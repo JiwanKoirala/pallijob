@@ -1,15 +1,29 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, required this.role})
-    : assert(role == 'Student' || role == 'Employer');
+  const AuthScreen({
+    super.key,
+    required this.role,
+    this.startWithLogin = false,
+    this.onAuthenticated,
+    this.profileSetupUid,
+    this.onProfileSignOut,
+    this.onBack,
+  }) : assert(role == 'Student' || role == 'Employer');
 
   final String role;
+  final bool startWithLogin;
+  final String? profileSetupUid;
+  final Future<void> Function(String uid)? onProfileSignOut;
+  final VoidCallback? onBack;
+  final void Function(String uid, String role)? onAuthenticated;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -23,11 +37,14 @@ class _AuthScreenState extends State<AuthScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  bool _isRegistering = true;
+  late bool _isRegistering = _isRepairingProfile || !widget.startWithLogin;
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
   bool _isLoading = false;
-  bool _isRepairingProfile = false;
+  bool _isSigningOut = false;
+  bool get _isBusy => _isLoading || _isSigningOut;
+  late String? _profileSetupUid = widget.profileSetupUid;
+  bool get _isRepairingProfile => _profileSetupUid != null;
 
   bool get _isStudent => widget.role == 'Student';
   RoleAwareStrings get _strings => RoleAwareStrings(isEmployer: !_isStudent);
@@ -43,20 +60,38 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AutofillGroup(
+    onDisposeAction: AutofillContextAction.cancel,
+    child: PopScope(
+      canPop: !_isBusy && widget.onBack == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isBusy) widget.onBack?.call();
+      },
+      child: _buildScreen(context),
+    ),
+  );
+
+  Widget _buildScreen(BuildContext context) {
     final strings = RoleAwareStrings(isEmployer: !_isStudent);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: const Text(
-          'PalliJob',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
+        foregroundColor: OceanBlue.navy,
+        leading:
+            widget.onBack != null ||
+                (strings.isEmployer && Navigator.canPop(context))
+            ? IconButton(
+                tooltip: strings.isEmployer
+                    ? '뒤로'
+                    : MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: _isBusy
+                    ? null
+                    : widget.onBack ?? () => Navigator.maybePop(context),
+                icon: const BackButtonIcon(),
+              )
+            : null,
+        title: OceanBlue.appBarTitle('PalliJob'),
+        backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(
@@ -80,45 +115,61 @@ class _AuthScreenState extends State<AuthScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          strings.text(
-                            english: _isRepairingProfile
-                                ? 'Complete your profile'
-                                : _isRegistering
-                                ? 'Create your ${widget.role.toLowerCase()} account'
-                                : 'Welcome back',
-                            korean: _isRepairingProfile
-                                ? '프로필을 완성해 주세요'
-                                : _isRegistering
-                                ? '고용주 계정 만들기'
-                                : '다시 오신 것을 환영합니다',
+                        Card(
+                          color: OceanBlue.surface,
+                          elevation: 0,
+                          margin: EdgeInsets.zero,
+                          shape: OceanBlue.cardShape,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  strings.text(
+                                    english: _isRepairingProfile
+                                        ? 'Complete your profile'
+                                        : _isRegistering
+                                        ? 'Create your ${widget.role.toLowerCase()} account'
+                                        : 'Welcome back',
+                                    korean: _isRepairingProfile
+                                        ? '프로필을 완성해 주세요'
+                                        : _isRegistering
+                                        ? '고용주 계정 만들기'
+                                        : '다시 오신 것을 환영합니다',
+                                  ),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineSmall
+                                      ?.copyWith(
+                                        color: OceanBlue.navy,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.5,
+                                      ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  strings.text(
+                                    english: _isRepairingProfile
+                                        ? 'Your account is signed in. Add the details below to finish setting it up.'
+                                        : _isRegistering
+                                        ? 'A few details and you’re ready to get started.'
+                                        : 'Log in to continue to PalliJob.',
+                                    korean: _isRepairingProfile
+                                        ? '아래 정보를 입력해 계정 설정을 완료해 주세요.'
+                                        : _isRegistering
+                                        ? '몇 가지 정보를 입력하고 PalliJob을 시작해 보세요.'
+                                        : '로그인하여 PalliJob을 이용해 주세요.',
+                                  ),
+                                  style: Theme.of(context).textTheme.bodyLarge
+                                      ?.copyWith(
+                                        color: OceanBlue.muted,
+                                        height: 1.45,
+                                      ),
+                                ),
+                              ],
+                            ),
                           ),
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(
-                                color: const Color(0xFF173B27),
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.5,
-                              ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          strings.text(
-                            english: _isRepairingProfile
-                                ? 'Your account is signed in. Add the details below to finish setting it up.'
-                                : _isRegistering
-                                ? 'A few details and you’re ready to get started.'
-                                : 'Log in to continue to PalliJob.',
-                            korean: _isRepairingProfile
-                                ? '아래 정보를 입력해 계정 설정을 완료해 주세요.'
-                                : _isRegistering
-                                ? '몇 가지 정보를 입력하고 PalliJob을 시작해 보세요.'
-                                : '로그인하여 PalliJob을 이용해 주세요.',
-                          ),
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(
-                                color: const Color(0xFF647369),
-                                height: 1.45,
-                              ),
                         ),
                         const SizedBox(height: 24),
                         if (!_isRepairingProfile) ...[
@@ -199,7 +250,12 @@ class _AuthScreenState extends State<AuthScreen> {
                             icon: Icons.email_outlined,
                             keyboardType: TextInputType.emailAddress,
                             textCapitalization: TextCapitalization.none,
-                            autofillHints: const [AutofillHints.email],
+                            autofillHints: _isRegistering
+                                ? const [AutofillHints.email]
+                                : const [
+                                    AutofillHints.username,
+                                    AutofillHints.email,
+                                  ],
                             validator: _validateEmail,
                           ),
                           const SizedBox(height: 16),
@@ -273,49 +329,55 @@ class _AuthScreenState extends State<AuthScreen> {
                           ],
                         ],
                         const SizedBox(height: 24),
-                        SizedBox(
-                          height: 56,
-                          child: FilledButton(
-                            onPressed: _isLoading ? null : _submit,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF247545),
-                              foregroundColor: Colors.white,
-                              disabledBackgroundColor: const Color(0xFF8DAF98),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        FilledButton(
+                          onPressed: _isBusy ? null : _submit,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: OceanBlue.primary,
+                            foregroundColor: OceanBlue.surface,
+                            minimumSize: const Size(0, 56),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: OceanBlue.controlRadius,
                             ),
-                            child: _isLoading
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : Text(
-                                    _isRegistering
-                                        ? _isRepairingProfile
-                                              ? strings.text(
-                                                  english: 'Save profile',
-                                                  korean: '프로필 저장',
-                                                )
-                                              : strings.text(
-                                                  english: 'Create account',
-                                                  korean: '계정 만들기',
-                                                )
-                                        : strings.text(
-                                            english: 'Log in',
-                                            korean: '로그인',
-                                          ),
-                                  ),
+                            textStyle: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: OceanBlue.surface,
+                                  ),
+                                )
+                              : Text(
+                                  _isRegistering
+                                      ? _isRepairingProfile
+                                            ? strings.text(
+                                                english: 'Save profile',
+                                                korean: '프로필 저장',
+                                              )
+                                            : strings.text(
+                                                english: 'Create account',
+                                                korean: '계정 만들기',
+                                              )
+                                      : strings.text(
+                                          english: 'Log in',
+                                          korean: '로그인',
+                                        ),
+                                ),
                         ),
+                        if (_isRepairingProfile &&
+                            widget.onProfileSignOut != null)
+                          TextButton.icon(
+                            onPressed: _isSigningOut ? null : _signOutOfProfile,
+                            icon: const Icon(Icons.logout_rounded),
+                            label: Text(
+                              strings.text(english: 'Sign out', korean: '로그아웃'),
+                            ),
+                          ),
                         const SizedBox(height: 18),
                         Text(
                           strings.text(
@@ -332,10 +394,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: const Color(0xFF738078),
-                                height: 1.4,
-                              ),
+                              ?.copyWith(color: OceanBlue.muted, height: 1.4),
                         ),
                       ],
                     ),
@@ -362,7 +421,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }) {
     return TextFormField(
       controller: controller,
-      enabled: !_isLoading,
+      enabled: !_isBusy,
       keyboardType: keyboardType,
       textCapitalization: textCapitalization,
       obscureText: obscureText,
@@ -370,23 +429,14 @@ class _AuthScreenState extends State<AuthScreen> {
       validator: validator,
       decoration: InputDecoration(
         labelText: label,
-        prefixIcon: Icon(icon, color: const Color(0xFF64816D)),
+        prefixIcon: Icon(icon, color: OceanBlue.muted),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFDCE8DF)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFDCE8DF)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF247545), width: 1.5),
-        ),
-        errorMaxLines: 2,
+        fillColor: OceanBlue.surface,
+        border: OceanBlue.fieldOutline,
+        enabledBorder: OceanBlue.fieldOutline,
+        focusedBorder: OceanBlue.focusedFieldOutline,
+        errorMaxLines: 8,
       ),
     );
   }
@@ -461,7 +511,27 @@ class _AuthScreenState extends State<AuthScreen> {
     });
   }
 
+  Future<void> _signOutOfProfile() async {
+    final uid = _profileSetupUid;
+    if (uid == null || _isSigningOut) return;
+
+    setState(() => _isSigningOut = true);
+    try {
+      await widget.onProfileSignOut!(uid);
+    } on Exception {
+      _showMessage(
+        _strings.text(
+          english: 'Could not sign out. Please try again.',
+          korean: '로그아웃하지 못했습니다. 다시 시도해 주세요.',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSigningOut = false);
+    }
+  }
+
   Future<void> _submit() async {
+    if (_isBusy) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
@@ -472,9 +542,9 @@ class _AuthScreenState extends State<AuthScreen> {
 
       if (_isRepairingProfile) {
         final user = auth.currentUser;
-        if (user == null) {
+        if (user == null || user.uid != _profileSetupUid) {
           setState(() {
-            _isRepairingProfile = false;
+            _profileSetupUid = null;
             _isRegistering = false;
           });
           _showMessage(
@@ -492,7 +562,7 @@ class _AuthScreenState extends State<AuthScreen> {
           isNewProfile: false,
         );
         if (!mounted) return;
-        _showSuccess();
+        _showSuccess(user.uid);
         return;
       }
 
@@ -512,11 +582,12 @@ class _AuthScreenState extends State<AuthScreen> {
           return;
         }
 
+        TextInput.finishAutofillContext();
         try {
           await _saveProfile(uid: user.uid, email: email, isNewProfile: true);
         } on FirebaseException {
           if (!mounted) return;
-          setState(() => _isRepairingProfile = true);
+          setState(() => _profileSetupUid = user.uid);
           _showMessage(
             _strings.text(
               english: 'Your account was created, but its profile was not saved. You’re signed in; save your profile below to finish setup.',
@@ -527,7 +598,7 @@ class _AuthScreenState extends State<AuthScreen> {
         }
 
         if (!mounted) return;
-        _showSuccess();
+        _showSuccess(user.uid);
         return;
       }
 
@@ -551,9 +622,10 @@ class _AuthScreenState extends State<AuthScreen> {
         profile = await FirebaseFirestore.instance
             .collection('users')
             .doc(user.uid)
-            .get();
-      } on FirebaseException {
-        await auth.signOut();
+            .get(const GetOptions(source: Source.server))
+            .timeout(const Duration(seconds: 15));
+      } on Exception {
+        if (auth.currentUser?.uid == user.uid) await auth.signOut();
         _showMessage(
           _strings.text(
             english: 'We could not verify your account role. You have been logged out; please try again later.',
@@ -563,10 +635,13 @@ class _AuthScreenState extends State<AuthScreen> {
         return;
       }
 
+      if (!mounted || auth.currentUser?.uid != user.uid) return;
+
       if (!profile.exists) {
+        TextInput.finishAutofillContext();
         setState(() {
           _isRegistering = true;
-          _isRepairingProfile = true;
+          _profileSetupUid = user.uid;
         });
         _showMessage(
           _strings.text(
@@ -607,7 +682,8 @@ class _AuthScreenState extends State<AuthScreen> {
       }
 
       if (!mounted) return;
-      _showSuccess();
+      TextInput.finishAutofillContext();
+      _showSuccess(user.uid);
     } on FirebaseAuthException catch (error) {
       _showMessage(_authErrorMessage(error));
     } on FirebaseException {
@@ -648,7 +724,13 @@ class _AuthScreenState extends State<AuthScreen> {
         .set(profile, SetOptions(merge: true));
   }
 
-  void _showSuccess() {
+  void _showSuccess(String uid) {
+    if (_isSigningOut || FirebaseAuth.instance.currentUser?.uid != uid) return;
+    final onAuthenticated = widget.onAuthenticated;
+    if (onAuthenticated != null) {
+      onAuthenticated(uid, _isStudent ? 'student' : 'employer');
+      return;
+    }
     if (_isStudent) {
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(builder: (_) => const StudentDashboardScreen()),
@@ -723,8 +805,8 @@ class _ModeSelector extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFEDF4EF),
-        borderRadius: BorderRadius.circular(14),
+        color: OceanBlue.selection,
+        borderRadius: OceanBlue.controlRadius,
       ),
       child: Row(
         children: [
@@ -746,12 +828,13 @@ class _ModeSelector extends StatelessWidget {
           child: TextButton(
             onPressed: isEnabled ? () => onChanged(registerMode) : null,
             style: TextButton.styleFrom(
-              backgroundColor: selected ? Colors.white : Colors.transparent,
-              foregroundColor: selected
-                  ? const Color(0xFF247545)
-                  : const Color(0xFF647369),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+              backgroundColor: selected
+                  ? OceanBlue.surface
+                  : Colors.transparent,
+              minimumSize: const Size(0, 48),
+              foregroundColor: selected ? OceanBlue.primary : OceanBlue.muted,
+              shape: const RoundedRectangleBorder(
+                borderRadius: OceanBlue.controlRadius,
               ),
               textStyle: const TextStyle(fontWeight: FontWeight.w600),
             ),

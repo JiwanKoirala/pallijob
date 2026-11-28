@@ -14,6 +14,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -891,6 +892,19 @@ try {
     },
   );
   await assertSucceeds(employerMessageBatch.commit());
+  for (const uid of ['student-a', 'employer-a']) {
+    // Reopen the conversation with a fresh client and read persisted messages.
+    const db = environment.authenticatedContext(uid).firestore();
+    const history = await assertSucceeds(getDocsFromServer(query(
+      collection(db, 'applications/job-a_student-a/messages'),
+      orderBy('timestamp'),
+    )));
+    assert.deepEqual(history.docs.map((doc) => doc.data().content), [
+      'Hello employer',
+      'Hello student',
+    ]);
+  }
+
   const wrongRecipientBatch = writeBatch(studentA);
   wrongRecipientBatch.set(
     doc(studentAMessages, 'wrong-notification-recipient'),
@@ -1981,6 +1995,69 @@ try {
     await assertVerifiedHistoryVisibility();
     await assertSucceeds(deleteDoc(replacement));
   }
+
+  // A fresh employer inbox can access multiple eligible threads independently.
+  const inboxThreads = [
+    { jobId: 'inbox-cafe', studentId: 'student-a', reply: 'Cafe interview' },
+    { jobId: 'inbox-library', studentId: 'student-b', reply: 'Library interview' },
+  ];
+  const unavailableApplication = 'inbox-deleted_student-a';
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const { jobId, studentId } of inboxThreads) {
+      await setDoc(doc(db, 'jobs', jobId), { employerId: 'employer-a' });
+      await setDoc(doc(db, 'applications', `${jobId}_${studentId}`), {
+        jobId,
+        studentId,
+        employerId: 'employer-a',
+        verifiedEmployerId: 'employer-a',
+        status: 'pending',
+      });
+    }
+    await setDoc(doc(db, 'applications', unavailableApplication), {
+      jobId: 'inbox-deleted',
+      studentId: 'student-a',
+      employerId: 'employer-a',
+      verifiedEmployerId: 'employer-a',
+      status: 'pending',
+    });
+  });
+
+  const inbox = await assertSucceeds(getDocsFromServer(query(
+    collection(employerA, 'applications'),
+    where('verifiedEmployerId', '==', 'employer-a'),
+  )));
+  const inboxIds = inbox.docs.map((application) => application.id);
+  for (const { jobId, studentId, reply } of inboxThreads) {
+    const applicationId = `${jobId}_${studentId}`;
+    assert.ok(inboxIds.includes(applicationId));
+    const path = `applications/${applicationId}/messages`;
+    await assertSucceeds(setDoc(doc(employerA, path, 'employer-reply'), {
+      senderId: 'employer-a',
+      receiverId: studentId,
+      content: reply,
+      timestamp: serverTimestamp(),
+    }));
+    for (const uid of ['employer-a', studentId]) {
+      const freshClient = environment.authenticatedContext(uid).firestore();
+      const history = await assertSucceeds(getDocsFromServer(
+        query(collection(freshClient, path), orderBy('timestamp')),
+      ));
+      assert.deepEqual(history.docs.map((message) => message.data().content), [reply]);
+    }
+    await assertFails(getDocsFromServer(collection(employerB, path)));
+  }
+
+  assert.ok(inboxIds.includes(unavailableApplication));
+  const unavailablePath = `applications/${unavailableApplication}/messages`;
+  await assertFails(getDocsFromServer(collection(employerA, unavailablePath)));
+  await assertFails(setDoc(doc(employerA, unavailablePath, 'invalid-reply'), {
+    senderId: 'employer-a',
+    receiverId: 'student-a',
+    content: 'Unavailable conversation',
+    timestamp: serverTimestamp(),
+  }));
+  console.log('PASS eligible inbox threads retain separate server history and unavailable chat is denied');
 
   console.log('PASS employer application GET and LIST require verifiedEmployerId and an employer profile');
   console.log('PASS job employer names match the profile source, remain immutable, and preserve profile privacy');

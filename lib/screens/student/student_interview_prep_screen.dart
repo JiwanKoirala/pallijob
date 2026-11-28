@@ -3,12 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/student/interview_practice_data.dart';
 import 'package:pallijob/screens/student/korean_pronunciation_service.dart';
-
-const _background = Color(0xFFF8FBF8);
-const _heading = Color(0xFF173B27);
-const _green = Color(0xFF247545);
-const _paleGreen = Color(0xFFEAF4ED);
-const _muted = Color(0xFF536359);
+import 'package:pallijob/theme/ocean_blue.dart';
 
 class StudentInterviewPrepScreen extends StatelessWidget {
   const StudentInterviewPrepScreen({
@@ -27,12 +22,12 @@ class StudentInterviewPrepScreen extends StatelessWidget {
         Text(
           'Choose a job category',
           style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(color: _heading, fontWeight: FontWeight.w700),
+              ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
         const Text(
           'Practice with sample questions. Use your own details and choose answers that match your experience.',
-          style: TextStyle(color: _muted),
+          style: TextStyle(color: OceanBlue.muted),
         ),
         const SizedBox(height: 16),
         LayoutBuilder(
@@ -94,13 +89,10 @@ class _CategoryTile extends StatelessWidget {
     };
     return Card(
       margin: EdgeInsets.zero,
-      color: Colors.white,
+      color: OceanBlue.surface,
       elevation: 0,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFDEEAE0)),
-      ),
+      shape: OceanBlue.cardShape,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -110,19 +102,19 @@ class _CategoryTile extends StatelessWidget {
             children: [
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: _paleGreen,
-                  borderRadius: BorderRadius.circular(10),
+                  color: OceanBlue.selection,
+                  borderRadius: OceanBlue.controlRadius,
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: Icon(icon, color: _green, size: 20),
+                  child: Icon(icon, color: OceanBlue.primary, size: 20),
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 category.english,
                 style: theme.textTheme.titleSmall?.copyWith(
-                  color: _heading,
+                  color: OceanBlue.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -131,7 +123,7 @@ class _CategoryTile extends StatelessWidget {
                 localeForSubtree: const Locale('ko'),
                 child: Text(
                   category.korean,
-                  style: const TextStyle(color: _muted),
+                  style: const TextStyle(color: OceanBlue.muted),
                 ),
               ),
             ],
@@ -233,13 +225,21 @@ class _InterviewPracticeScreenState extends State<_InterviewPracticeScreen> {
     if (koreanText.contains('[') || koreanText.contains(']')) {
       return const Text(
         'Audio is unavailable for answers with placeholders.',
-        style: TextStyle(color: _muted),
+        style: TextStyle(color: OceanBlue.muted),
       );
     }
     final active = _activeClip == clip;
     return OutlinedButton.icon(
       onPressed: () => _toggleAudio(clip, koreanText),
-      style: OutlinedButton.styleFrom(foregroundColor: _green),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: OceanBlue.navy,
+        backgroundColor: active ? OceanBlue.selection : OceanBlue.surface,
+        side: BorderSide(color: active ? OceanBlue.primary : OceanBlue.border),
+        minimumSize: const Size(0, 48),
+        shape: const RoundedRectangleBorder(
+          borderRadius: OceanBlue.controlRadius,
+        ),
+      ),
       icon: Icon(active ? Icons.stop_rounded : Icons.volume_up_outlined),
       label: Text(active ? 'Stop Audio' : label),
     );
@@ -319,30 +319,58 @@ class _InterviewPracticeScreenState extends State<_InterviewPracticeScreen> {
           Text(
             widget.category.english,
             style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(color: _heading, fontWeight: FontWeight.w700),
+                ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w700),
           ),
           Semantics(
             localeForSubtree: const Locale('ko'),
             child: Text(
               widget.category.korean,
-              style: const TextStyle(color: _muted),
+              style: const TextStyle(color: OceanBlue.muted),
             ),
           ),
           if (widget.category == InterviewCategory.convenience) ...[
             const SizedBox(height: 8),
             const Text(
               'General convenience store practice for roles such as GS25 and CU.',
-              style: TextStyle(color: _muted),
+              style: TextStyle(color: OceanBlue.muted),
             ),
           ],
           const SizedBox(height: 14),
-          Semantics(liveRegion: true, child: Text(progress)),
-          const SizedBox(height: 6),
-          ExcludeSemantics(
-            child: LinearProgressIndicator(
-              value: (_index + 1) / questions.length,
-              color: _green,
-              backgroundColor: _paleGreen,
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              color: OceanBlue.surface,
+              borderRadius: OceanBlue.controlRadius,
+              border: Border.fromBorderSide(
+                BorderSide(color: OceanBlue.border),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      progress,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: OceanBlue.navy,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ExcludeSemantics(
+                    child: LinearProgressIndicator(
+                      value: (_index + 1) / questions.length,
+                      color: OceanBlue.primary,
+                      backgroundColor: OceanBlue.selection,
+                      minHeight: 7,
+                      borderRadius: OceanBlue.controlRadius,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -350,7 +378,7 @@ class _InterviewPracticeScreenState extends State<_InterviewPracticeScreen> {
             label: 'Interview question',
             korean: question.korean,
             english: question.english,
-            color: Colors.white,
+            color: OceanBlue.surface,
             audioControl: _audioControl(_AudioClip.question, question.korean),
           ),
           const SizedBox(height: 12),
@@ -358,14 +386,26 @@ class _InterviewPracticeScreenState extends State<_InterviewPracticeScreen> {
             Semantics(liveRegion: true, child: Text(error)),
             const SizedBox(height: 8),
           ],
-          FilledButton(
+          FilledButton.icon(
             onPressed: _toggleAnswer,
             style: FilledButton.styleFrom(
-              backgroundColor: _green,
-              foregroundColor: Colors.white,
+              backgroundColor: _answerVisible
+                  ? OceanBlue.selection
+                  : OceanBlue.primary,
+              foregroundColor: _answerVisible
+                  ? OceanBlue.navy
+                  : OceanBlue.surface,
               minimumSize: const Size(0, 48),
+              shape: const RoundedRectangleBorder(
+                borderRadius: OceanBlue.controlRadius,
+              ),
             ),
-            child: Text(_answerVisible ? 'Hide Answer' : 'Show Answer'),
+            icon: Icon(
+              _answerVisible
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+            ),
+            label: Text(_answerVisible ? 'Hide Answer' : 'Show Answer'),
           ),
           if (_answerVisible) ...[
             const SizedBox(height: 12),
@@ -373,7 +413,7 @@ class _InterviewPracticeScreenState extends State<_InterviewPracticeScreen> {
               label: 'Sample answer',
               korean: question.answerKorean,
               english: question.answerEnglish,
-              color: _paleGreen,
+              color: OceanBlue.selection,
               audioControl: _audioControl(
                 _AudioClip.answer,
                 question.answerKorean,
@@ -385,7 +425,7 @@ class _InterviewPracticeScreenState extends State<_InterviewPracticeScreen> {
                 label: 'If you have experience',
                 korean: alternative.korean,
                 english: alternative.english,
-                color: _paleGreen,
+                color: OceanBlue.selection,
                 audioControl: _audioControl(
                   _AudioClip.alternative,
                   alternative.korean,
@@ -438,8 +478,8 @@ class _PracticeTextCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFDEEAE0)),
+        borderRadius: OceanBlue.cardRadius,
+        border: Border.all(color: OceanBlue.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -448,21 +488,28 @@ class _PracticeTextCard extends StatelessWidget {
           children: [
             Text(
               label,
-              style: theme.textTheme.labelLarge?.copyWith(color: _green),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: OceanBlue.navy,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 8),
             Semantics(
               localeForSubtree: const Locale('ko'),
               child: Text(
                 korean,
+                locale: const Locale('ko'),
                 style: theme.textTheme.titleLarge?.copyWith(
-                  color: _heading,
+                  color: OceanBlue.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
             const SizedBox(height: 8),
-            Text(english, style: const TextStyle(color: _muted, height: 1.4)),
+            Text(
+              english,
+              style: const TextStyle(color: OceanBlue.muted, height: 1.4),
+            ),
             const SizedBox(height: 8),
             audioControl,
           ],
@@ -480,11 +527,18 @@ class _PracticePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: const Text('Interview Prep'),
-        foregroundColor: _heading,
-        backgroundColor: _background,
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            'Interview Prep',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+        foregroundColor: OceanBlue.navy,
+        backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(

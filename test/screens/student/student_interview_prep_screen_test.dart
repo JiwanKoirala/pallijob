@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/screens/student/interview_practice_data.dart';
 import 'package:pallijob/screens/student/korean_pronunciation_service.dart';
 import 'package:pallijob/screens/student/student_interview_prep_screen.dart';
@@ -239,18 +240,27 @@ void main() {
         tester.view.physicalSize = size;
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetPhysicalSize);
+        final speech = _FakePronunciation();
         await tester.pumpWidget(
           MaterialApp(
+            theme: OceanBlue.lightTheme(),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context)
                   .copyWith(textScaler: const TextScaler.linear(2)),
               child: child!,
             ),
-            home: const StudentInterviewPrepScreen(),
+            home: StudentInterviewPrepScreen(pronunciationService: speech),
           ),
         );
 
         await _tapInList(tester, find.text('Bakery'));
+        await _tapInList(tester, find.text('Listen to Question'));
+        expect(speech.spoken, [
+          interviewQuestions
+              .firstWhere((item) => item.category == InterviewCategory.bakery)
+              .korean,
+        ]);
+        await _tapInList(tester, find.text('Stop Audio'));
         await _tapInList(tester, find.text('Show Answer'));
         await tester.scrollUntilVisible(
           find.text('If you have experience'),

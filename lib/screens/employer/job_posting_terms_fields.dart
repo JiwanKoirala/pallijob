@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/job_posting_terms.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
+
+import 'employer_presentation.dart';
 
 class JobPostingTermsFields extends StatelessWidget {
   const JobPostingTermsFields({
@@ -31,11 +34,10 @@ class JobPostingTermsFields extends StatelessWidget {
           controller: wageController,
           enabled: enabled,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: '시급 (원)',
-            helperText: '선택 입력',
-            errorMaxLines: 2,
-            prefixIcon: Icon(Icons.payments_outlined),
+          decoration: employerField(
+            '시급 (원)',
+            helper: '선택 입력',
+            icon: Icons.payments_outlined,
           ),
           validator: (value) {
             if (value == null || value.trim().isEmpty) return null;
@@ -45,7 +47,7 @@ class JobPostingTermsFields extends StatelessWidget {
           },
         ),
         const SizedBox(height: 16),
-        Text('지원 가능 비자 유형', style: Theme.of(context).textTheme.titleSmall),
+        const EmployerFormHeading('지원 가능 비자 유형'),
         const SizedBox(height: 4),
         Wrap(
           spacing: 8,
@@ -55,6 +57,10 @@ class JobPostingTermsFields extends StatelessWidget {
               FilterChip(
                 label: Text(code),
                 selected: visas.contains(code),
+                selectedColor: OceanBlue.selection,
+                backgroundColor: OceanBlue.surface,
+                side: const BorderSide(color: OceanBlue.border),
+                labelStyle: const TextStyle(color: OceanBlue.navy),
                 onSelected: enabled
                     ? (selected) => onVisaChanged(code, selected)
                     : null,

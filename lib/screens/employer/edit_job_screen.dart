@@ -7,6 +7,9 @@ import 'package:pallijob/screens/student/student_job_matching.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
 import 'package:pallijob/screens/employer/job_posting_terms_fields.dart';
 import 'package:pallijob/screens/job_posting_terms.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
+
+import 'employer_presentation.dart';
 
 class EditJobScreen extends StatefulWidget {
   const EditJobScreen({super.key, required this.job, this.updateJob});
@@ -58,19 +61,8 @@ class _EditJobScreenState extends State<EditJobScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
-      appBar: AppBar(
-        title: const Text(
-          '공고 수정',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
-        surfaceTintColor: Colors.transparent,
-      ),
+      backgroundColor: OceanBlue.background,
+      appBar: employerAppBar(context, '공고 수정'),
       body: SafeArea(
         top: false,
         child: LayoutBuilder(
@@ -92,25 +84,14 @@ class _EditJobScreenState extends State<EditJobScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          '채용 공고 수정',
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(
-                                color: const Color(0xFF173B27),
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.5,
-                              ),
+                        const EmployerFormIntro(
+                          title: '채용 공고 수정',
+                          message: '학생에게 표시되는 공고 정보를 수정합니다.',
+                          icon: Icons.work_outline_rounded,
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '학생에게 표시되는 공고 정보를 수정합니다.',
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(
-                                color: const Color(0xFF647369),
-                                height: 1.45,
-                              ),
-                        ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 20),
+                        const EmployerFormHeading('공고 기본 정보'),
+                        const SizedBox(height: 10),
                         _textField(
                           controller: _titleController,
                           label: '공고 제목',
@@ -137,13 +118,17 @@ class _EditJobScreenState extends State<EditJobScreen> {
                           icon: Icons.checklist_rounded,
                           maxLines: 4,
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 22),
+                        const EmployerFormHeading('근무 조건'),
+                        const SizedBox(height: 10),
                         DropdownButtonFormField<String?>(
                           key: const ValueKey('edit-job-work-type'),
                           initialValue: _selectedWorkType,
-                          decoration: const InputDecoration(
-                            labelText: '근무 형태',
-                            prefixIcon: Icon(Icons.work_outline_rounded),
+                          isExpanded: true,
+                          itemHeight: null,
+                          decoration: employerField(
+                            '근무 형태',
+                            icon: Icons.work_outline_rounded,
                           ),
                           items: [
                             const DropdownMenuItem<String?>(
@@ -169,9 +154,11 @@ class _EditJobScreenState extends State<EditJobScreen> {
                         DropdownButtonFormField<String?>(
                           key: const ValueKey('edit-job-schedule'),
                           initialValue: _selectedSchedule,
-                          decoration: const InputDecoration(
-                            labelText: '근무 일정 (선택)',
-                            prefixIcon: Icon(Icons.calendar_today_outlined),
+                          isExpanded: true,
+                          itemHeight: null,
+                          decoration: employerField(
+                            '근무 일정 (선택)',
+                            icon: Icons.calendar_today_outlined,
                           ),
                           items: [
                             const DropdownMenuItem<String?>(
@@ -207,28 +194,26 @@ class _EditJobScreenState extends State<EditJobScreen> {
                           }),
                         ),
                         const SizedBox(height: 24),
-                        SizedBox(
-                          height: 54,
-                          child: FilledButton(
-                            onPressed: _isLoading ? null : _submit,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF247545),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
+                        FilledButton(
+                          onPressed: _isLoading ? null : _submit,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: OceanBlue.primary,
+                            foregroundColor: OceanBlue.surface,
+                            minimumSize: const Size(0, 54),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: OceanBlue.controlRadius,
                             ),
-                            child: _isLoading
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('변경 사항 저장'),
                           ),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: OceanBlue.surface,
+                                  ),
+                                )
+                              : const Text('변경 사항 저장'),
                         ),
                       ],
                     ),
@@ -262,26 +247,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
         }
         return null;
       },
-      decoration: InputDecoration(
-        labelText: label,
-        alignLabelWithHint: maxLines > 1,
-        prefixIcon: Icon(icon, color: const Color(0xFF64816D)),
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFDCE8DF)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFDCE8DF)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF247545), width: 1.5),
-        ),
-        errorMaxLines: 2,
-      ),
+      decoration: employerField(label, icon: icon, multiline: maxLines > 1),
     );
   }
 

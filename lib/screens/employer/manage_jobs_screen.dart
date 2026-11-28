@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/employer/edit_job_screen.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
+
+import 'employer_presentation.dart';
 
 class ManageJobsScreen extends StatefulWidget {
   const ManageJobsScreen({super.key, this.jobsStream, this.deleteJob});
@@ -59,19 +62,8 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
-      appBar: AppBar(
-        title: const Text(
-          '채용 공고 관리',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
-        surfaceTintColor: Colors.transparent,
-      ),
+      backgroundColor: OceanBlue.background,
+      appBar: employerAppBar(context, '채용 공고 관리'),
       body: _jobsStream == null
           ? const _ManageJobsState(
               icon: Icons.lock_outline_rounded,
@@ -116,7 +108,7 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
                         horizontalPadding,
                         20,
                         horizontalPadding,
-                        32,
+                        32 + MediaQuery.paddingOf(context).bottom,
                       ),
                       itemCount: jobs.length + 1,
                       separatorBuilder: (_, index) =>
@@ -134,7 +126,7 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
                                       .textTheme
                                       .headlineSmall
                                       ?.copyWith(
-                                        color: const Color(0xFF173B27),
+                                        color: OceanBlue.navy,
                                         fontWeight: FontWeight.w700,
                                         letterSpacing: -0.5,
                                       ),
@@ -195,6 +187,10 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        backgroundColor: OceanBlue.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: OceanBlue.cardShape,
         title: const Text('공고를 삭제하시겠습니까?'),
         content: Text('"${job.title}" 공고를 삭제하시겠습니까? 삭제한 공고는 복구할 수 없습니다.'),
         actions: [
@@ -208,7 +204,7 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFF9B2C2C),
-              foregroundColor: Colors.white,
+              foregroundColor: OceanBlue.surface,
             ),
             child: const Text('삭제'),
           ),
@@ -322,12 +318,9 @@ class _EmployerJobCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: Colors.white,
+      color: OceanBlue.surface,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFE5EEE7)),
-      ),
+      shape: OceanBlue.cardShape,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -342,7 +335,7 @@ class _EmployerJobCard extends StatelessWidget {
                   Text(
                     job.title,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: const Color(0xFF173B27),
+                      color: OceanBlue.navy,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -353,7 +346,7 @@ class _EmployerJobCard extends StatelessWidget {
                         : const RoleAwareStrings(isEmployer: true)
                               .workType(job.workType!),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFF536359),
+                      color: OceanBlue.muted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -364,7 +357,7 @@ class _EmployerJobCard extends StatelessWidget {
                         : const RoleAwareStrings(isEmployer: true)
                               .schedule(job.schedule!),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFF536359),
+                      color: OceanBlue.muted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -373,7 +366,7 @@ class _EmployerJobCard extends StatelessWidget {
                     children: [
                       const Icon(
                         Icons.location_on_outlined,
-                        color: Color(0xFF247545),
+                        color: OceanBlue.primary,
                         size: 17,
                       ),
                       const SizedBox(width: 4),
@@ -381,12 +374,12 @@ class _EmployerJobCard extends StatelessWidget {
                         child: Text(
                           job.location,
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: const Color(0xFF647369)),
+                              ?.copyWith(color: OceanBlue.muted),
                         ),
                       ),
                       const Icon(
                         Icons.chevron_right_rounded,
-                        color: Color(0xFF247545),
+                        color: OceanBlue.primary,
                       ),
                     ],
                   ),
@@ -396,7 +389,7 @@ class _EmployerJobCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: const Color(0xFF647369), height: 1.4),
+                        ?.copyWith(color: OceanBlue.muted, height: 1.4),
                   ),
                 ],
               ),
@@ -407,13 +400,15 @@ class _EmployerJobCard extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
-                TextButton.icon(
+                OutlinedButton.icon(
                   key: ValueKey('edit-job-${job.id}'),
                   onPressed: isDeleting ? null : onEdit,
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('수정'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF247545),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: OceanBlue.primary,
+                    side: const BorderSide(color: OceanBlue.border),
+                    minimumSize: const Size(0, 48),
                   ),
                 ),
                 TextButton.icon(
@@ -428,7 +423,8 @@ class _EmployerJobCard extends StatelessWidget {
                       : const Icon(Icons.delete_outline_rounded),
                   label: Text(isDeleting ? '삭제 중…' : '삭제'),
                   style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF9B2C2C),
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                    minimumSize: const Size(0, 48),
                   ),
                 ),
               ],
@@ -464,15 +460,15 @@ class _ManageJobsState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                const CircularProgressIndicator(color: Color(0xFF247545))
+                const CircularProgressIndicator(color: OceanBlue.primary)
               else
-                Icon(icon, color: const Color(0xFF247545), size: 42),
+                Icon(icon, color: OceanBlue.primary, size: 42),
               const SizedBox(height: 20),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF173B27),
+                  color: OceanBlue.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -481,7 +477,7 @@ class _ManageJobsState extends StatelessWidget {
                 message,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF647369), height: 1.45),
+                    ?.copyWith(color: OceanBlue.muted, height: 1.45),
               ),
             ],
           ),

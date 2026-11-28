@@ -168,6 +168,12 @@ class _CommunityDiscussionState extends State<_CommunityDiscussion> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        backgroundColor: OceanBlue.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: OceanBlue.cardShape,
+        titleTextStyle: Theme.of(context).textTheme.titleLarge
+            ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w800),
         title: Text(comment == null ? 'Delete post?' : 'Delete comment?'),
         content: Text(
           comment == null
@@ -181,6 +187,10 @@ class _CommunityDiscussionState extends State<_CommunityDiscussion> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -268,58 +278,110 @@ class _CommunityDiscussionState extends State<_CommunityDiscussion> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            post.title,
-            style: theme.textTheme.headlineSmall?.copyWith(color: _heading),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '${post.category.label} · ${post.authorLabel(widget.uid)} · $date',
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _ContentMenu(
-              label: 'Post options',
-              enabled: !_mutating,
-              isOwn: post.authorUid == widget.uid,
-              onSelected: (isOwn) => isOwn ? _confirmDelete() : _report(),
+          Card(
+            margin: EdgeInsets.zero,
+            color: OceanBlue.surface,
+            elevation: 0,
+            shape: OceanBlue.cardShape,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _CommunityTag(post.category.label),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          post.title,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            color: OceanBlue.navy,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      _ContentMenu(
+                        label: 'Post options',
+                        enabled: !_mutating,
+                        isOwn: post.authorUid == widget.uid,
+                        onSelected: (isOwn) =>
+                            isOwn ? _confirmDelete() : _report(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${post.authorLabel(widget.uid)} · $date',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: OceanBlue.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SelectableText(
+                    post.body,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: OceanBlue.ink,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 20),
-          SelectableText(post.body),
-          const SizedBox(height: 20),
-          const Divider(),
-          Text('Comments', style: theme.textTheme.titleLarge),
+          Semantics(
+            header: true,
+            child: Text(
+              'Comments',
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: OceanBlue.navy,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
           const SizedBox(height: 12),
-          Form(
-            key: _form,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextFormField(
-                  controller: _body,
-                  enabled: !_mutating,
-                  minLines: 2,
-                  maxLines: 4,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Write a comment',
-                    helperText: 'Up to 1,000 characters',
-                    errorMaxLines: 3,
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (text) => validateCommunityText(
-                    text,
-                    'Comment',
-                    communityCommentLimit,
-                  ),
+          Card(
+            margin: EdgeInsets.zero,
+            color: OceanBlue.surface,
+            elevation: 0,
+            shape: OceanBlue.cardShape,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Form(
+                key: _form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextFormField(
+                      controller: _body,
+                      enabled: !_mutating,
+                      minLines: 2,
+                      maxLines: 4,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: _communityField(
+                        'Write a comment',
+                        helper: 'Up to 1,000 characters',
+                        multiline: true,
+                      ),
+                      validator: (text) => validateCommunityText(
+                        text,
+                        'Comment',
+                        communityCommentLimit,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: _mutating ? null : _submitComment,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      child: const Text('Post comment'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                FilledButton(
-                  onPressed: _mutating ? null : _submitComment,
-                  child: const Text('Post comment'),
-                ),
-              ],
+              ),
             ),
           ),
           if (_mutating)
@@ -335,25 +397,42 @@ class _CommunityDiscussionState extends State<_CommunityDiscussion> {
           for (final comment in _comments)
             Card(
               key: ValueKey(comment.id),
+              margin: const EdgeInsets.only(bottom: 8),
+              color: OceanBlue.surface,
+              elevation: 0,
+              shape: OceanBlue.cardShape,
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(14, 6, 6, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '${comment.authorLabel(widget.uid)} · '
-                      '${localizations.formatMediumDate(comment.createdAt.toLocal())}',
-                      style: theme.textTheme.labelLarge,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${comment.authorLabel(widget.uid)} · '
+                            '${localizations.formatMediumDate(comment.createdAt.toLocal())}',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: OceanBlue.muted,
+                            ),
+                          ),
+                        ),
+                        _ContentMenu(
+                          label: 'Comment options',
+                          enabled: !_mutating,
+                          isOwn: comment.authorUid == widget.uid,
+                          onSelected: (isOwn) => isOwn
+                              ? _confirmDelete(comment: comment)
+                              : _report(comment: comment),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 6),
-                    SelectableText(comment.body),
-                    _ContentMenu(
-                      label: 'Comment options',
-                      enabled: !_mutating,
-                      isOwn: comment.authorUid == widget.uid,
-                      onSelected: (isOwn) => isOwn
-                          ? _confirmDelete(comment: comment)
-                          : _report(comment: comment),
+                    SelectableText(
+                      comment.body,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: OceanBlue.ink,
+                        height: 1.45,
+                      ),
                     ),
                   ],
                 ),
@@ -406,9 +485,27 @@ class _ContentMenu extends StatelessWidget {
   Widget build(BuildContext context) => PopupMenuButton<bool>(
     tooltip: label,
     enabled: enabled,
+    color: OceanBlue.surface,
+    surfaceTintColor: Colors.transparent,
+    shape: OceanBlue.cardShape,
+    iconColor: OceanBlue.navy,
     onSelected: onSelected,
     itemBuilder: (_) => [
-      PopupMenuItem(value: isOwn, child: Text(isOwn ? 'Delete' : 'Report')),
+      PopupMenuItem(
+        value: isOwn,
+        child: Row(
+          children: [
+            Icon(
+              isOwn ? Icons.delete_outline_rounded : Icons.flag_outlined,
+              color: isOwn
+                  ? Theme.of(context).colorScheme.error
+                  : OceanBlue.primary,
+            ),
+            const SizedBox(width: 10),
+            Flexible(child: Text(isOwn ? 'Delete' : 'Report')),
+          ],
+        ),
+      ),
     ],
   );
 }

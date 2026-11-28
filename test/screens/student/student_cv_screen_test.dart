@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/screens/student/cv/student_cv.dart';
 import 'package:pallijob/screens/student/cv/student_cv_screen.dart';
 import 'package:pallijob/screens/student/cv/student_cv_service.dart';
@@ -57,6 +58,12 @@ void main() {
     final summary = find.byKey(const ValueKey('cv-summary'));
     await tester.ensureVisible(summary);
     await tester.enterText(summary, '한' * 601);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
     await tester.pumpAndSettle();
     expect(
       find.text('About Me must be 600 characters or fewer.'),
@@ -98,6 +105,7 @@ Future<void> _openEditor(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
+      theme: OceanBlue.lightTheme(),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: textScaler),
         child: child!,

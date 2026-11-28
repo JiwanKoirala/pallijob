@@ -7,16 +7,22 @@ import 'package:pallijob/screens/employer/manage_jobs_screen.dart';
 import 'package:pallijob/screens/employer/post_job_screen.dart';
 import 'package:pallijob/screens/notifications/in_app_notification_service.dart';
 import 'package:pallijob/screens/notifications/in_app_notifications_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
+
+import 'employer_messages_screen.dart';
+import 'employer_presentation.dart';
 
 class EmployerDashboardScreen extends StatelessWidget {
   const EmployerDashboardScreen({
     super.key,
     this.applicationsService,
     this.notificationsService,
+    this.sessionManaged = false,
   });
 
   final EmployerApplicationsService? applicationsService;
   final InAppNotificationsService? notificationsService;
+  final bool sessionManaged;
 
   static const _modules = [
     _DashboardModule(
@@ -46,7 +52,7 @@ class EmployerDashboardScreen extends StatelessWidget {
     _DashboardModule(
       action: _DashboardAction.messages,
       title: '메시지',
-      description: '대화 기능은 준비 중입니다',
+      description: '학생과 주고받은 메시지를 확인합니다',
       icon: Icons.chat_bubble_outline_rounded,
     ),
     _DashboardModule(
@@ -60,18 +66,11 @@ class EmployerDashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
-      appBar: AppBar(
-        title: const Text(
-          'PalliJob',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
-        surfaceTintColor: Colors.transparent,
+      backgroundColor: OceanBlue.background,
+      appBar: employerAppBar(
+        context,
+        'PalliJob',
+        brandIcon: Icons.work_outline_rounded,
         actions: [
           IconButton(
             tooltip: '로그아웃',
@@ -99,24 +98,8 @@ class EmployerDashboardScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        '고용주님, 환영합니다!',
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(
-                              color: const Color(0xFF173B27),
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.5,
-                            ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '오늘 어떤 업무를 진행하시겠어요?',
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: const Color(0xFF647369),
-                          height: 1.45,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
+                      const _EmployerWelcome(),
+                      const SizedBox(height: 16),
                       for (final module in _modules) ...[
                         _ModuleCard(
                           module: module,
@@ -158,7 +141,16 @@ class EmployerDashboardScreen extends StatelessWidget {
                                   builder: (_) => const EmployerProfileScreen(),
                                 ),
                               ),
-                            _DashboardAction.messages => null,
+                            _DashboardAction.messages =>
+                              () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => EmployerMessagesScreen(
+                                    applicationsService:
+                                        applicationsService ??
+                                        const FirestoreEmployerApplicationsService(),
+                                  ),
+                                ),
+                              ),
                           },
                         ),
                         if (module != _modules.last) const SizedBox(height: 12),
@@ -185,10 +177,57 @@ class EmployerDashboardScreen extends StatelessWidget {
       return;
     }
 
-    if (!context.mounted) return;
+    if (!context.mounted || sessionManaged) return;
     Navigator.of(context).pushAndRemoveUntil<void>(
       MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
       (_) => false,
+    );
+  }
+}
+
+class _EmployerWelcome extends StatelessWidget {
+  const _EmployerWelcome();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [OceanBlue.navy, OceanBlue.primary],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: OceanBlue.cardRadius,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.waving_hand_rounded, color: OceanBlue.amber),
+            const SizedBox(height: 10),
+            Semantics(
+              header: true,
+              child: Text(
+                '고용주님, 환영합니다!',
+                style: text.headlineSmall?.copyWith(
+                  color: OceanBlue.surface,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '오늘 어떤 업무를 진행하시겠어요?',
+              style: text.bodyMedium?.copyWith(
+                color: OceanBlue.surface,
+                height: 1.45,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -224,16 +263,15 @@ class _ModuleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primaryAction = module.action == _DashboardAction.postJob;
     return Card(
-      color: Colors.white,
+      margin: EdgeInsets.zero,
+      color: primaryAction ? OceanBlue.selection : OceanBlue.surface,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFE5EEE7)),
-      ),
+      shape: OceanBlue.cardShape,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: OceanBlue.cardRadius,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -242,13 +280,15 @@ class _ModuleCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEAF4ED),
-                  borderRadius: BorderRadius.circular(15),
+                  color: primaryAction
+                      ? OceanBlue.primary
+                      : OceanBlue.background,
+                  borderRadius: OceanBlue.controlRadius,
                 ),
                 child: Icon(
                   module.icon,
-                  color: const Color(0xFF247545),
-                  size: 25,
+                  color: primaryAction ? OceanBlue.surface : OceanBlue.primary,
+                  size: 24,
                 ),
               ),
               const SizedBox(width: 14),
@@ -259,7 +299,7 @@ class _ModuleCard extends StatelessWidget {
                     Text(
                       module.title,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: const Color(0xFF173B27),
+                        color: OceanBlue.navy,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -267,16 +307,18 @@ class _ModuleCard extends StatelessWidget {
                     Text(
                       module.description,
                       style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: const Color(0xFF647369)),
+                          ?.copyWith(color: OceanBlue.muted),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      onTap == null ? '준비 중' : '눌러서 열기',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: const Color(0xFF247545),
-                        fontWeight: FontWeight.w600,
+                    if (onTap == null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        '준비 중',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: OceanBlue.muted,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -284,7 +326,7 @@ class _ModuleCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 const Icon(
                   Icons.chevron_right_rounded,
-                  color: Color(0xFF247545),
+                  color: OceanBlue.primary,
                 ),
               ],
             ],
