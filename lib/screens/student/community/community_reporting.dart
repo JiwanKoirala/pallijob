@@ -55,6 +55,12 @@ class _CommunityReportDialogState extends State<_CommunityReportDialog> {
     canPop: !_submitting,
     child: AlertDialog(
       scrollable: true,
+      backgroundColor: OceanBlue.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: OceanBlue.cardShape,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      titleTextStyle: Theme.of(context).textTheme.titleLarge
+          ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w800),
       title: Text(widget.isComment ? 'Report comment' : 'Report post'),
       content: Form(
         key: _form,
@@ -62,25 +68,18 @@ class _CommunityReportDialogState extends State<_CommunityReportDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Your report is sent privately for review.'),
+            const Text(
+              'Your report is sent privately for review.',
+              style: TextStyle(color: OceanBlue.muted),
+            ),
             const SizedBox(height: 16),
             DropdownButtonFormField<CommunityReportReason>(
               isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Reason',
-                border: OutlineInputBorder(),
-                errorMaxLines: 3,
-              ),
+              itemHeight: null,
+              decoration: _communityField('Reason'),
               items: [
                 for (final reason in CommunityReportReason.values)
-                  DropdownMenuItem(
-                    value: reason,
-                    child: Text(
-                      reason.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+                  DropdownMenuItem(value: reason, child: Text(reason.label)),
               ],
               validator: (reason) => reason == null ? 'Choose a reason.' : null,
               onChanged: _submitting ? null : (reason) => _reason = reason,
@@ -91,11 +90,10 @@ class _CommunityReportDialogState extends State<_CommunityReportDialog> {
               enabled: !_submitting,
               minLines: 2,
               maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Note (optional)',
-                helperText: 'Up to 300 characters',
-                errorMaxLines: 3,
-                border: OutlineInputBorder(),
+              decoration: _communityField(
+                'Note (optional)',
+                helper: 'Up to 300 characters',
+                multiline: true,
               ),
               validator: (note) =>
                   (note?.trim().runes.length ?? 0) > communityReportNoteLimit

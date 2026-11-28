@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'student_cv.dart';
 import 'student_cv_service.dart';
-
-const _background = Color(0xFFF7F9F7);
-const _green = Color(0xFF247545);
-const _heading = Color(0xFF173B27);
 
 class StudentCvScreen extends StatefulWidget {
   const StudentCvScreen({super.key, this.service});
@@ -98,6 +95,10 @@ class _StudentCvScreenState extends State<StudentCvScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        backgroundColor: OceanBlue.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: OceanBlue.cardShape,
         title: const Text('Delete CV?'),
         content: const Text(
           'This permanently deletes your private CV draft and clears the editor.',
@@ -109,6 +110,10 @@ class _StudentCvScreenState extends State<StudentCvScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -159,11 +164,15 @@ class _StudentCvScreenState extends State<StudentCvScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: const Text('My CV'),
-        backgroundColor: _background,
-        foregroundColor: _heading,
+        title: const Text(
+          'My CV',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        backgroundColor: OceanBlue.surface,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: OceanBlue.navy,
       ),
       body: _loading
           ? const Center(
@@ -188,7 +197,9 @@ class _StudentCvScreenState extends State<StudentCvScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Card(
-                            color: const Color(0xFFEAF4ED),
+                            color: OceanBlue.selection,
+                            elevation: 0,
+                            shape: OceanBlue.cardShape,
                             margin: EdgeInsets.zero,
                             child: Padding(
                               padding: const EdgeInsets.all(16),
@@ -200,7 +211,10 @@ class _StudentCvScreenState extends State<StudentCvScreen> {
                                     style: Theme.of(context)
                                         .textTheme
                                         .titleMedium
-                                        ?.copyWith(color: _heading),
+                                        ?.copyWith(
+                                          color: OceanBlue.navy,
+                                          fontWeight: FontWeight.w800,
+                                        ),
                                   ),
                                   const SizedBox(height: 8),
                                   const Text(
@@ -237,9 +251,12 @@ class _StudentCvScreenState extends State<StudentCvScreen> {
                               decoration: InputDecoration(
                                 labelText: entry.key.label,
                                 alignLabelWithHint: true,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
+                                filled: true,
+                                fillColor: OceanBlue.surface,
+                                border: OceanBlue.fieldOutline,
+                                enabledBorder: OceanBlue.fieldOutline,
+                                focusedBorder: OceanBlue.focusedFieldOutline,
+                                errorMaxLines: 4,
                                 counterText:
                                     '${entry.value.text.trim().runes.length}/${entry.key.limit}',
                               ),
@@ -257,13 +274,17 @@ class _StudentCvScreenState extends State<StudentCvScreen> {
                           FilledButton(
                             onPressed: _busy ? null : _save,
                             style: FilledButton.styleFrom(
-                              backgroundColor: _green,
-                              foregroundColor: Colors.white,
+                              backgroundColor: OceanBlue.primary,
+                              foregroundColor: OceanBlue.surface,
+                              minimumSize: const Size(0, 48),
                             ),
                             child: const Text('Save CV'),
                           ),
                           OutlinedButton(
                             onPressed: _busy ? null : _preview,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                            ),
                             child: const Text('Preview'),
                           ),
                           if (_hasSavedCv)
@@ -310,26 +331,53 @@ class StudentCvPreviewScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
         toolbarHeight: MediaQuery.textScalerOf(context).scale(44) + 12,
-        title: Text(_title, maxLines: 2),
+        leading: _useKoreanLabels && Navigator.canPop(context)
+            ? IconButton(
+                tooltip: '뒤로',
+                onPressed: () => Navigator.maybePop(context),
+                icon: const BackButtonIcon(),
+              )
+            : null,
+        backgroundColor: OceanBlue.surface,
+        foregroundColor: OceanBlue.navy,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          _title,
+          maxLines: 2,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
       ),
       body: _CvBody(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (applicantLabel case final name?)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-                child: Text(
-                  name,
-                  style: Theme.of(context).textTheme.titleMedium,
+              DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: OceanBlue.selection,
+                  borderRadius: OceanBlue.cardRadius,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Text(
+                    name,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: OceanBlue.navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
             for (final section in StudentCvSection.values)
               if (cv.sections[section] case final content?)
                 Card(
+                  margin: const EdgeInsets.only(top: 12),
+                  color: OceanBlue.surface,
+                  shape: OceanBlue.cardShape,
+                  elevation: 0,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -339,10 +387,18 @@ class StudentCvPreviewScreen extends StatelessWidget {
                           _useKoreanLabels
                               ? section.koreanLabel
                               : section.label,
-                          style: Theme.of(context).textTheme.titleMedium,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: OceanBlue.navy,
+                                fontWeight: FontWeight.w700,
+                              ),
                         ),
                         const SizedBox(height: 8),
-                        SelectableText(content),
+                        SelectableText(
+                          content,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: OceanBlue.ink, height: 1.55),
+                        ),
                       ],
                     ),
                   ),

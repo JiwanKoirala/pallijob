@@ -1,14 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'cv/student_cv_screen.dart';
-
-const _backgroundColor = Color(0xFFF7F9F7);
-const _headingColor = Color(0xFF173B27);
-const _primaryGreen = Color(0xFF247545);
-const _accentBackground = Color(0xFFEAF4ED);
-const _borderColor = Color(0xFFDCE8DF);
 
 class StudentProfile {
   const StudentProfile({
@@ -229,19 +224,12 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _backgroundColor,
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
         centerTitle: true,
-        foregroundColor: _headingColor,
-        title: const Text(
-          'My Profile',
-          style: TextStyle(
-            color: _headingColor,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: _backgroundColor,
+        foregroundColor: OceanBlue.navy,
+        title: OceanBlue.appBarTitle('My Profile'),
+        backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(
@@ -328,11 +316,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                   key: const ValueKey('save-student-profile'),
                   onPressed: _isSaving ? null : _saveProfile,
                   style: FilledButton.styleFrom(
-                    backgroundColor: _primaryGreen,
-                    foregroundColor: Colors.white,
+                    backgroundColor: OceanBlue.primary,
+                    foregroundColor: OceanBlue.surface,
                     minimumSize: const Size.fromHeight(52),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: OceanBlue.controlRadius,
                     ),
                     textStyle: const TextStyle(
                       fontSize: 16,
@@ -346,7 +334,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                           child: CircularProgressIndicator(
                             semanticsLabel: 'Saving profile',
                             strokeWidth: 2.5,
-                            color: Colors.white,
+                            color: OceanBlue.surface,
                           ),
                         )
                       : const Text('Save Changes'),
@@ -354,14 +342,26 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                 const SizedBox(height: 12),
                 Card(
                   margin: EdgeInsets.zero,
-                  color: _accentBackground,
+                  color: OceanBlue.background,
+                  elevation: 0,
+                  shape: OceanBlue.cardShape,
+                  clipBehavior: Clip.antiAlias,
                   child: ListTile(
                     leading: const Icon(
                       Icons.description_outlined,
-                      color: _primaryGreen,
+                      color: OceanBlue.primary,
                     ),
-                    title: const Text('My CV'),
-                    trailing: const Icon(Icons.chevron_right),
+                    title: const Text(
+                      'My CV',
+                      style: TextStyle(
+                        color: OceanBlue.navy,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: OceanBlue.primary,
+                    ),
                     onTap: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
                         builder: (_) => const StudentCvScreen(),
@@ -382,8 +382,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       children: [
         const CircleAvatar(
           radius: 26,
-          backgroundColor: _accentBackground,
-          foregroundColor: _primaryGreen,
+          backgroundColor: OceanBlue.selection,
+          foregroundColor: OceanBlue.primary,
           child: Icon(Icons.person_outline_rounded, size: 28),
         ),
         const SizedBox(width: 12),
@@ -394,7 +394,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
               Text(
                 fullName ?? 'Student',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: _headingColor,
+                  color: OceanBlue.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -402,13 +402,13 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: _accentBackground,
+                  color: OceanBlue.selection,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   'Student Account',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: _primaryGreen,
+                    color: OceanBlue.primary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -426,7 +426,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       child: Text(
         label,
         style: Theme.of(context).textTheme.titleMedium
-            ?.copyWith(color: _headingColor, fontWeight: FontWeight.w700),
+            ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -436,16 +436,13 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       height: 1,
       indent: 44,
       endIndent: 12,
-      color: _borderColor,
+      color: OceanBlue.border,
     );
     return Card(
       margin: EdgeInsets.zero,
-      color: Colors.white,
+      color: OceanBlue.surface,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: _borderColor),
-      ),
+      shape: OceanBlue.cardShape,
       child: Column(
         children: [
           _accountRow(
@@ -503,21 +500,12 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       helperText: helperText,
       helperMaxLines: 3,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      prefixIcon: Icon(icon, color: _primaryGreen, size: 20),
+      prefixIcon: Icon(icon, color: OceanBlue.primary, size: 20),
       filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: _borderColor),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: _borderColor),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: _primaryGreen, width: 1.5),
-      ),
+      fillColor: OceanBlue.surface,
+      border: OceanBlue.fieldOutline,
+      enabledBorder: OceanBlue.fieldOutline,
+      focusedBorder: OceanBlue.focusedFieldOutline,
       errorMaxLines: 4,
     );
   }
@@ -533,7 +521,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       padding: const EdgeInsets.all(12),
       child: Row(
         children: [
-          Icon(icon, color: _primaryGreen, size: 20),
+          Icon(icon, color: OceanBlue.primary, size: 20),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -542,14 +530,14 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                 Text(
                   label,
                   style: textTheme.labelMedium?.copyWith(
-                    color: const Color(0xFF647369),
+                    color: OceanBlue.muted,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   value,
                   style: textTheme.bodyMedium?.copyWith(
-                    color: _headingColor,
+                    color: OceanBlue.navy,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -559,7 +547,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
           const SizedBox(width: 8),
           const Icon(
             Icons.lock_outline,
-            color: Color(0xFF647369),
+            color: OceanBlue.muted,
             size: 16,
             semanticLabel: 'Read only',
           ),
@@ -607,11 +595,11 @@ class _ProfileState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                const CircularProgressIndicator(color: _primaryGreen)
+                const CircularProgressIndicator(color: OceanBlue.primary)
               else
                 Icon(
                   icon ?? Icons.info_outline_rounded,
-                  color: const Color(0xFF247545),
+                  color: OceanBlue.primary,
                   size: 36,
                 ),
               const SizedBox(height: 16),
@@ -619,7 +607,7 @@ class _ProfileState extends StatelessWidget {
                 title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF173B27),
+                  color: OceanBlue.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -628,7 +616,7 @@ class _ProfileState extends StatelessWidget {
                 message,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF647369), height: 1.45),
+                    ?.copyWith(color: OceanBlue.muted, height: 1.45),
               ),
               if (action != null) ...[const SizedBox(height: 12), action!],
             ],

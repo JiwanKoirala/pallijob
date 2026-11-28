@@ -1,14 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'community_post.dart';
 import 'community_service.dart';
 
 part 'community_thread.dart';
 part 'community_reporting.dart';
-
-const _background = Color(0xFFF8FBF8);
-const _heading = Color(0xFF173B27);
 
 class CommunityScreen extends StatelessWidget {
   const CommunityScreen({
@@ -197,9 +195,10 @@ class _CommunityFeedState extends State<_CommunityFeed> {
                 key: ValueKey(_category),
                 initialValue: _category,
                 isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Category',
-                  border: OutlineInputBorder(),
+                itemHeight: null,
+                decoration: _communityField(
+                  'Category',
+                  icon: Icons.tune_rounded,
                 ),
                 hint: const Text('All categories'),
                 items: [
@@ -224,6 +223,7 @@ class _CommunityFeedState extends State<_CommunityFeed> {
                 onPressed: _newPost,
                 icon: const Icon(Icons.add),
                 label: const Text('New post'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
               ),
             ],
           ),
@@ -236,18 +236,10 @@ class _CommunityFeedState extends State<_CommunityFeed> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
               children: [
                 for (final post in _posts)
-                  Card(
-                    child: ListTile(
-                      title: Text(
-                        post.title,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        '${post.category.label} · ${post.authorLabel(widget.uid)}',
-                      ),
-                      onTap: () => _openPost(post.id),
-                    ),
+                  _CommunityPostCard(
+                    post: post,
+                    authorLabel: post.authorLabel(widget.uid),
+                    onTap: () => _openPost(post.id),
                   ),
                 if (_loading)
                   const Padding(
@@ -363,10 +355,8 @@ class _CommunityComposerState extends State<_CommunityComposer> {
             DropdownButtonFormField<CommunityCategory>(
               initialValue: _category,
               isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Category',
-                border: OutlineInputBorder(),
-              ),
+              itemHeight: null,
+              decoration: _communityField('Category'),
               items: [
                 for (final category in CommunityCategory.values)
                   DropdownMenuItem(
@@ -381,11 +371,9 @@ class _CommunityComposerState extends State<_CommunityComposer> {
               controller: _title,
               enabled: !_saving,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Title',
-                helperText: 'Up to 120 characters',
-                errorMaxLines: 3,
-                border: OutlineInputBorder(),
+              decoration: _communityField(
+                'Title',
+                helper: 'Up to 120 characters',
               ),
               validator: (text) =>
                   validateCommunityText(text, 'Title', communityTitleLimit),
@@ -397,12 +385,10 @@ class _CommunityComposerState extends State<_CommunityComposer> {
               textCapitalization: TextCapitalization.sentences,
               minLines: 4,
               maxLines: 10,
-              decoration: const InputDecoration(
-                labelText: 'Body',
-                helperText: 'Up to 2,000 characters',
-                errorMaxLines: 3,
-                alignLabelWithHint: true,
-                border: OutlineInputBorder(),
+              decoration: _communityField(
+                'Body',
+                helper: 'Up to 2,000 characters',
+                multiline: true,
               ),
               validator: (text) =>
                   validateCommunityText(text, 'Body', communityBodyLimit),
@@ -431,9 +417,19 @@ class _CommunityScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _background,
-    appBar: AppBar(title: Text(title), foregroundColor: _heading),
+    backgroundColor: OceanBlue.background,
+    appBar: AppBar(
+      backgroundColor: OceanBlue.surface,
+      foregroundColor: OceanBlue.navy,
+      surfaceTintColor: Colors.transparent,
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+      ),
+    ),
     body: SafeArea(
+      top: false,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 528),
@@ -443,6 +439,120 @@ class _CommunityScaffold extends StatelessWidget {
     ),
   );
 }
+
+class _CommunityPostCard extends StatelessWidget {
+  const _CommunityPostCard({
+    required this.post,
+    required this.authorLabel,
+    required this.onTap,
+  });
+
+  final CommunityPost post;
+  final String authorLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: OceanBlue.surface,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: OceanBlue.cardShape,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      post.title,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.titleMedium?.copyWith(
+                        color: OceanBlue.navy,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _CommunityTag(post.category.label),
+                        Text(
+                          authorLabel,
+                          style: text.bodySmall?.copyWith(
+                            color: OceanBlue.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.chevron_right_rounded, color: OceanBlue.primary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CommunityTag extends StatelessWidget {
+  const _CommunityTag(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: OceanBlue.selection,
+      borderRadius: OceanBlue.controlRadius,
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+}
+
+InputDecoration _communityField(
+  String label, {
+  String? helper,
+  IconData? icon,
+  bool multiline = false,
+}) => InputDecoration(
+  labelText: label,
+  helperText: helper,
+  alignLabelWithHint: multiline,
+  errorMaxLines: 3,
+  prefixIcon: icon == null ? null : Icon(icon, color: OceanBlue.primary),
+  filled: true,
+  fillColor: OceanBlue.surface,
+  border: const OutlineInputBorder(borderRadius: OceanBlue.controlRadius),
+  enabledBorder: const OutlineInputBorder(
+    borderRadius: OceanBlue.controlRadius,
+    borderSide: BorderSide(color: OceanBlue.border),
+  ),
+  focusedBorder: const OutlineInputBorder(
+    borderRadius: OceanBlue.controlRadius,
+    borderSide: BorderSide(color: OceanBlue.primary, width: 1.5),
+  ),
+);
 
 class _CommunityMessage extends StatelessWidget {
   const _CommunityMessage({required this.message, this.action});
@@ -456,7 +566,12 @@ class _CommunityMessage extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(message, textAlign: TextAlign.center),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: OceanBlue.muted),
+        ),
         ?action,
       ],
     ),

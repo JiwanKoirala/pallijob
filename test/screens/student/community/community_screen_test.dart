@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/screens/student/community/community_post.dart';
 import 'package:pallijob/screens/student/community/community_screen.dart';
 import 'package:pallijob/screens/student/community/community_service.dart';
@@ -54,10 +55,10 @@ void main() {
       ..onDetail = (_, id) async => id == older.id ? older : null;
     await _open(tester, service);
 
-    expect(find.text('General · You'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
     await _tap(tester, 'Load more');
     expect(service.requests.last.after, same(cursor));
-    expect(find.text('Korean Life · Student'), findsOneWidget);
+    expect(find.text('Student'), findsOneWidget);
     await tester.tap(find.byType(DropdownButtonFormField<CommunityCategory?>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Korean Life').last);
@@ -76,6 +77,28 @@ void main() {
     expect(service.detailId, older.id);
     expect(find.text(older.body), findsOneWidget);
     expect(find.textContaining('student-b'), findsNothing);
+  });
+
+  testWidgets('the Ocean Blue feed shows loading then the empty state', (
+    tester,
+  ) async {
+    final pending = Completer<CommunityPage>();
+    final service = _FakeCommunityService()
+      ..onList = (_, _, _) => pending.future;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: OceanBlue.lightTheme(),
+        home: CommunityScreen(service: service),
+      ),
+    );
+    await tester.pump();
+    expect(find.bySemanticsLabel('Loading posts'), findsOneWidget);
+    expect(find.text('No posts yet.'), findsNothing);
+    pending.complete((posts: const <CommunityPost>[], next: null));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Loading posts'), findsNothing);
+    expect(find.text('No posts yet.'), findsOneWidget);
+    expect(find.text('New post').hitTestable(), findsOneWidget);
   });
 
   testWidgets('feed retry and a removed post use safe error states', (
@@ -273,6 +296,52 @@ void main() {
     );
   }
 
+  for (final size in [const Size(390, 844), const Size(320, 568)]) {
+    testWidgets(
+      'long titles and keyboard-open comments fit at ${size.width} with 2x text',
+      (tester) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        addTearDown(tester.view.resetViewInsets);
+        addTearDown(tester.view.resetPadding);
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 20);
+        const title =
+            'Advice for international students preparing for their first weekend shift in Korea';
+        final post = _post(title, CommunityCategory.visaWorkQuestions);
+        final service = _FakeCommunityService();
+        service.onList = (_, _, _) async => (posts: [post], next: null);
+        service.onDetail = (_, _) async => post;
+        await _open(tester, service, scaler: const TextScaler.linear(2));
+        final headline = find.text(title);
+        expect(tester.widget<Text>(headline).maxLines, 3);
+        await _tap(tester, title);
+        expect(tester.widget<Text>(headline).maxLines, isNull);
+
+        final commentField = find.widgetWithText(
+          TextFormField,
+          'Write a comment',
+        );
+        await tester.scrollUntilVisible(
+          commentField,
+          160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(commentField, 'Thanks for sharing.');
+        tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+        await tester.pumpAndSettle();
+        expect(tester.testTextInput.isVisible, isTrue);
+        expect(commentField.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await _tap(tester, 'Post comment');
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        expect(service.sentComments, ['Thanks for sharing.']);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final (size, reportComment) in [
     (const Size(390, 844), false),
     (const Size(320, 568), true),
@@ -310,6 +379,11 @@ void main() {
         await tester.ensureVisible(note);
         await tester.pumpAndSettle();
         await tester.enterText(note, '한' * 301);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        expect(tester.testTextInput.isVisible, isTrue);
+        expect(tester.takeException(), isNull);
         await _tap(tester, 'Submit report');
         expect(
           find.text('Note must be 300 characters or fewer.'),
@@ -320,6 +394,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.enterText(note, '  Example note  ');
         await _tap(tester, 'Submit report');
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
         expect(find.text('Report submitted.'), findsOneWidget);
         expect(service.reports.single, (
           postId: post.id,
@@ -500,6 +576,7 @@ Future<void> _open(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
+      theme: OceanBlue.lightTheme(),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: scaler),
         child: child!,

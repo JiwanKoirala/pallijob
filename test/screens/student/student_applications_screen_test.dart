@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/screens/student/cv/student_cv.dart';
 import 'package:pallijob/screens/student/cv/student_cv_screen.dart';
 import 'package:pallijob/screens/student/cv/student_cv_service.dart';
@@ -21,6 +22,47 @@ final pendingApplication = StudentApplication(
 );
 
 void main() {
+  testWidgets(
+    'a long application title and status remain readable at 320 with 2x text',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const application = StudentApplication(
+        id: 'long-title-application',
+        jobId: 'long-job',
+        jobTitle:
+            'Bilingual weekend customer service and event support assistant',
+        location: 'Seoul',
+        status: 'pending',
+        dateApplied: null,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: OceanBlue.lightTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: StudentApplicationsScreen(
+            applicationsService: _FakeStudentApplicationsService(
+              Future.value([application]),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(application.jobTitle).hitTestable(), findsOneWidget);
+      for (final label in ['Pending', 'Date unavailable']) {
+        final text = find.text(label);
+        await tester.scrollUntilVisible(text, 120);
+        await tester.pumpAndSettle();
+        expect(text.hitTestable(), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('shows loading state while applications are loading', (
     tester,
   ) async {

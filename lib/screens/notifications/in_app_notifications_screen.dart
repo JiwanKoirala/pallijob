@@ -5,6 +5,7 @@ import 'package:pallijob/screens/chat/application_chat_screen.dart';
 import 'package:pallijob/screens/employer/employer_applications_screen.dart';
 import 'package:pallijob/screens/notifications/in_app_notification_service.dart';
 import 'package:pallijob/screens/student/student_applications_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 typedef NotificationDestinationBuilder = Widget Function(
   InAppNotification notification,
@@ -48,16 +49,20 @@ class _InAppNotificationsScreenState extends State<InAppNotificationsScreen> {
   Widget build(BuildContext context) {
     final strings = _notificationStrings;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: Text(
+        foregroundColor: OceanBlue.navy,
+        leading: strings.isEmployer && Navigator.canPop(context)
+            ? IconButton(
+                tooltip: '뒤로',
+                onPressed: () => Navigator.maybePop(context),
+                icon: const BackButtonIcon(),
+              )
+            : null,
+        title: OceanBlue.appBarTitle(
           strings.text(english: 'Notifications', korean: '알림'),
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-          ),
         ),
-        backgroundColor: const Color(0xFFF8FBF8),
+        backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
         actions: [
           IconButton(
@@ -305,46 +310,54 @@ class _NotificationCard extends StatelessWidget {
     final timeOfDay = strings.timeOfDay(context, localTime);
 
     return Card(
-      color: Colors.white,
+      color: OceanBlue.surface,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: OceanBlue.cardRadius,
         side: BorderSide(
-          color: notification.isRead
-              ? const Color(0xFFE5EEE7)
-              : const Color(0xFF9BC8A8),
+          color: notification.isRead ? OceanBlue.border : OceanBlue.primary,
         ),
       ),
       child: InkWell(
         key: ValueKey('notification-${notification.id}'),
         onTap: isUpdating ? null : onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: OceanBlue.cardRadius,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                _notificationIcon(notification.type),
-                color: const Color(0xFF247545),
-                size: 24,
+              DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: OceanBlue.background,
+                  borderRadius: OceanBlue.controlRadius,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(
+                    _notificationIcon(notification.type),
+                    color: OceanBlue.primary,
+                    size: 20,
+                  ),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 5,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(
-                                  color: const Color(0xFF173B27),
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
+                        Text(
+                          title,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                color: OceanBlue.navy,
+                                fontWeight: FontWeight.w700,
+                              ),
                         ),
                         if (!notification.isRead)
                           _UnreadIndicator(
@@ -364,13 +377,13 @@ class _NotificationCard extends StatelessWidget {
                             '${notification.jobTitle} · 지원서 ${notification.applicationId}',
                       ),
                       style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: const Color(0xFF647369)),
+                          ?.copyWith(color: OceanBlue.muted),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       '$time · $timeOfDay',
                       style: Theme.of(context).textTheme.labelSmall
-                          ?.copyWith(color: const Color(0xFF647369)),
+                          ?.copyWith(color: OceanBlue.muted),
                     ),
                   ],
                 ),
@@ -401,13 +414,13 @@ class _UnreadIndicator extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xFFEAF4ED),
-        borderRadius: BorderRadius.circular(20),
+        color: OceanBlue.selection,
+        borderRadius: OceanBlue.controlRadius,
       ),
       child: Text(
         label,
-        style: TextStyle(
-          color: Color(0xFF247545),
+        style: const TextStyle(
+          color: OceanBlue.navy,
           fontSize: 11,
           fontWeight: FontWeight.w700,
         ),
@@ -434,21 +447,21 @@ class _NotificationsState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (loading)
-              const CircularProgressIndicator(color: Color(0xFF247545))
+              const CircularProgressIndicator(color: OceanBlue.primary)
             else
-              Icon(icon, color: const Color(0xFF247545), size: 42),
+              Icon(icon, color: OceanBlue.primary, size: 42),
             const SizedBox(height: 18),
             Text(
               title,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: const Color(0xFF173B27),
+                color: OceanBlue.navy,
                 fontWeight: FontWeight.w700,
               ),
             ),

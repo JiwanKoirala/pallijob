@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/screens/student/learning/learning_article.dart';
 import 'package:pallijob/screens/student/learning/learning_articles.dart';
 import 'package:pallijob/screens/student/learning/student_learning_screen.dart';
@@ -110,6 +111,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         await tester.pumpWidget(
           MaterialApp(
+            theme: OceanBlue.lightTheme(),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context)
                   .copyWith(textScaler: const TextScaler.linear(2)),
@@ -150,7 +152,16 @@ void main() {
         await tester.pumpAndSettle();
         expect(reviewed.hitTestable(), findsOneWidget);
 
-        final translation = find.text(article.phrases.first.english);
+        final phrase = article.phrases.reduce(
+          (longest, next) =>
+              next.korean.length > longest.korean.length ? next : longest,
+        );
+        final korean = find.text(phrase.korean);
+        await tester.scrollUntilVisible(korean, 240, maxScrolls: 160);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(korean).maxLines, isNull);
+        expect(tester.widget<Text>(korean).locale, const Locale('ko'));
+        final translation = find.text(phrase.english);
         await tester.scrollUntilVisible(translation, 240, maxScrolls: 160);
         await tester.pumpAndSettle();
         expect(translation.hitTestable(), findsOneWidget);

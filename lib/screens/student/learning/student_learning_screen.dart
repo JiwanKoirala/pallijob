@@ -1,14 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'learning_article.dart';
 import 'learning_articles.dart';
-
-const _background = Color(0xFFF8FBF8);
-const _ink = Color(0xFF173B27);
-const _green = Color(0xFF247545);
-const _softGreen = Color(0xFFEAF4ED);
-const _secondary = Color(0xFF536359);
 
 class StudentLearningScreen extends StatefulWidget {
   const StudentLearningScreen({super.key});
@@ -35,7 +30,7 @@ class _StudentLearningScreenState extends State<StudentLearningScreen> {
         const SizedBox(height: 6),
         const Text(
           'Read about everyday workplace situations, useful Korean, and where to get help.',
-          style: TextStyle(color: _secondary),
+          style: TextStyle(color: OceanBlue.muted),
         ),
         const SizedBox(height: 12),
         LayoutBuilder(
@@ -54,7 +49,13 @@ class _StudentLearningScreenState extends State<StudentLearningScreen> {
                     child: ChoiceChip(
                       label: Text(category?.label ?? 'All topics'),
                       selected: _category == category,
-                      selectedColor: _softGreen,
+                      selectedColor: OceanBlue.selection,
+                      backgroundColor: OceanBlue.surface,
+                      side: const BorderSide(color: OceanBlue.border),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: OceanBlue.controlRadius,
+                      ),
+                      labelStyle: const TextStyle(color: OceanBlue.navy),
                       onSelected: (_) => setState(() => _category = category),
                     ),
                   ),
@@ -67,7 +68,7 @@ class _StudentLearningScreenState extends State<StudentLearningScreen> {
           liveRegion: true,
           child: Text(
             '${articles.length} articles',
-            style: const TextStyle(color: _secondary),
+            style: const TextStyle(color: OceanBlue.muted),
           ),
         ),
         const SizedBox(height: 10),
@@ -98,30 +99,28 @@ class _ArticleCard extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     return Card(
       margin: EdgeInsets.zero,
-      color: Colors.white,
+      color: OceanBlue.surface,
       elevation: 0,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFDEEAE0)),
-      ),
+      shape: OceanBlue.cardShape,
       child: InkWell(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _CategoryLabel(category: article.category),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 8),
                     Text(article.title, style: _heading(theme.titleMedium)),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 8),
                     Text(
                       article.summary,
-                      style: const TextStyle(color: _secondary),
+                      style: const TextStyle(color: OceanBlue.muted),
                     ),
                     const SizedBox(height: 8),
                     _ReadingTime(article: article),
@@ -129,7 +128,7 @@ class _ArticleCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded, color: _green),
+              const Icon(Icons.chevron_right_rounded, color: OceanBlue.primary),
             ],
           ),
         ),
@@ -146,7 +145,10 @@ class _ArticleReader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final paragraphStyle = theme.bodyLarge?.copyWith(height: 1.55, color: _ink);
+    final paragraphStyle = theme.bodyLarge?.copyWith(
+      height: 1.6,
+      color: OceanBlue.ink,
+    );
     return _LearningPage(
       title: 'Read article',
       children: [
@@ -159,16 +161,26 @@ class _ArticleReader extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Last reviewed $reviewed',
-            style: const TextStyle(color: _secondary),
+            style: const TextStyle(color: OceanBlue.muted),
           ),
         ],
-        const SizedBox(height: 12),
-        Text(article.summary, style: paragraphStyle),
+        const SizedBox(height: 16),
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            color: OceanBlue.surface,
+            borderRadius: OceanBlue.cardRadius,
+            border: Border.fromBorderSide(BorderSide(color: OceanBlue.border)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(article.summary, style: paragraphStyle),
+          ),
+        ),
         for (final section in article.sections) ...[
-          const SizedBox(height: 20),
+          const SizedBox(height: 24),
           _SectionTitle(section.title),
           for (final paragraph in section.paragraphs) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(paragraph, style: paragraphStyle),
           ],
         ],
@@ -186,7 +198,11 @@ class _ArticleReader extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.check_circle_outline, color: _green, size: 20),
+              const Icon(
+                Icons.check_circle_outline,
+                color: OceanBlue.primary,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Expanded(child: Text(takeaway, style: paragraphStyle)),
             ],
@@ -202,7 +218,7 @@ class _ArticleReader extends StatelessWidget {
                 onPressed: () => _openSource(context, source),
                 style: TextButton.styleFrom(
                   alignment: Alignment.centerLeft,
-                  foregroundColor: _green,
+                  foregroundColor: OceanBlue.primary,
                   minimumSize: const Size(0, 48),
                 ),
                 icon: const Icon(Icons.open_in_new_rounded, size: 18),
@@ -241,8 +257,9 @@ class _PhraseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: _softGreen,
-        borderRadius: BorderRadius.circular(12),
+        color: OceanBlue.surface,
+        borderRadius: OceanBlue.controlRadius,
+        border: Border.all(color: OceanBlue.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -253,11 +270,16 @@ class _PhraseCard extends StatelessWidget {
               localeForSubtree: const Locale('ko'),
               child: Text(
                 phrase.korean,
-                style: _heading(Theme.of(context).textTheme.titleMedium),
+                locale: const Locale('ko'),
+                style: _heading(Theme.of(context).textTheme.titleMedium)
+                    ?.copyWith(height: 1.4),
               ),
             ),
-            const SizedBox(height: 4),
-            Text(phrase.english, style: const TextStyle(color: _secondary)),
+            const SizedBox(height: 8),
+            Text(
+              phrase.english,
+              style: const TextStyle(color: OceanBlue.muted, height: 1.5),
+            ),
           ],
         ),
       ),
@@ -274,11 +296,18 @@ class _LearningPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: Text(title),
-        foregroundColor: _ink,
-        backgroundColor: _background,
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+        foregroundColor: OceanBlue.navy,
+        backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(
@@ -321,10 +350,19 @@ class _CategoryLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      category.label,
-      style: Theme.of(context).textTheme.labelLarge
-          ?.copyWith(color: _green, fontWeight: FontWeight.w600),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: OceanBlue.selection,
+        borderRadius: OceanBlue.controlRadius,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        child: Text(
+          category.label,
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w700),
+        ),
+      ),
     );
   }
 }
@@ -336,9 +374,12 @@ class _ReadingTime extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(article.readingTime, style: const TextStyle(color: _secondary));
+    return Text(
+      article.readingTime,
+      style: const TextStyle(color: OceanBlue.muted),
+    );
   }
 }
 
 TextStyle? _heading(TextStyle? style) =>
-    style?.copyWith(color: _ink, fontWeight: FontWeight.w700);
+    style?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w700);

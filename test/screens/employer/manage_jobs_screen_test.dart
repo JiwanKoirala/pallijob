@@ -84,6 +84,9 @@ void main() {
     expect(find.text('employer-1'), findsNothing);
     expect(find.text('Apply for Job'), findsNothing);
     expect(find.text('Check Visa Eligibility'), findsNothing);
+    await tester.tap(find.byTooltip('뒤로'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ManageJobsScreen), findsOneWidget);
   });
 
   testWidgets('Edit action opens a prefilled edit form', (tester) async {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.role})
@@ -46,17 +47,18 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final strings = RoleAwareStrings(isEmployer: !_isStudent);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: const Text(
-          'PalliJob',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
+        foregroundColor: OceanBlue.navy,
+        leading: strings.isEmployer && Navigator.canPop(context)
+            ? IconButton(
+                tooltip: '뒤로',
+                onPressed: () => Navigator.maybePop(context),
+                icon: const BackButtonIcon(),
+              )
+            : null,
+        title: OceanBlue.appBarTitle('PalliJob'),
+        backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(
@@ -80,45 +82,61 @@ class _AuthScreenState extends State<AuthScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          strings.text(
-                            english: _isRepairingProfile
-                                ? 'Complete your profile'
-                                : _isRegistering
-                                ? 'Create your ${widget.role.toLowerCase()} account'
-                                : 'Welcome back',
-                            korean: _isRepairingProfile
-                                ? '프로필을 완성해 주세요'
-                                : _isRegistering
-                                ? '고용주 계정 만들기'
-                                : '다시 오신 것을 환영합니다',
+                        Card(
+                          color: OceanBlue.surface,
+                          elevation: 0,
+                          margin: EdgeInsets.zero,
+                          shape: OceanBlue.cardShape,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  strings.text(
+                                    english: _isRepairingProfile
+                                        ? 'Complete your profile'
+                                        : _isRegistering
+                                        ? 'Create your ${widget.role.toLowerCase()} account'
+                                        : 'Welcome back',
+                                    korean: _isRepairingProfile
+                                        ? '프로필을 완성해 주세요'
+                                        : _isRegistering
+                                        ? '고용주 계정 만들기'
+                                        : '다시 오신 것을 환영합니다',
+                                  ),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineSmall
+                                      ?.copyWith(
+                                        color: OceanBlue.navy,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.5,
+                                      ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  strings.text(
+                                    english: _isRepairingProfile
+                                        ? 'Your account is signed in. Add the details below to finish setting it up.'
+                                        : _isRegistering
+                                        ? 'A few details and you’re ready to get started.'
+                                        : 'Log in to continue to PalliJob.',
+                                    korean: _isRepairingProfile
+                                        ? '아래 정보를 입력해 계정 설정을 완료해 주세요.'
+                                        : _isRegistering
+                                        ? '몇 가지 정보를 입력하고 PalliJob을 시작해 보세요.'
+                                        : '로그인하여 PalliJob을 이용해 주세요.',
+                                  ),
+                                  style: Theme.of(context).textTheme.bodyLarge
+                                      ?.copyWith(
+                                        color: OceanBlue.muted,
+                                        height: 1.45,
+                                      ),
+                                ),
+                              ],
+                            ),
                           ),
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(
-                                color: const Color(0xFF173B27),
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.5,
-                              ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          strings.text(
-                            english: _isRepairingProfile
-                                ? 'Your account is signed in. Add the details below to finish setting it up.'
-                                : _isRegistering
-                                ? 'A few details and you’re ready to get started.'
-                                : 'Log in to continue to PalliJob.',
-                            korean: _isRepairingProfile
-                                ? '아래 정보를 입력해 계정 설정을 완료해 주세요.'
-                                : _isRegistering
-                                ? '몇 가지 정보를 입력하고 PalliJob을 시작해 보세요.'
-                                : '로그인하여 PalliJob을 이용해 주세요.',
-                          ),
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(
-                                color: const Color(0xFF647369),
-                                height: 1.45,
-                              ),
                         ),
                         const SizedBox(height: 24),
                         if (!_isRepairingProfile) ...[
@@ -273,48 +291,45 @@ class _AuthScreenState extends State<AuthScreen> {
                           ],
                         ],
                         const SizedBox(height: 24),
-                        SizedBox(
-                          height: 56,
-                          child: FilledButton(
-                            onPressed: _isLoading ? null : _submit,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF247545),
-                              foregroundColor: Colors.white,
-                              disabledBackgroundColor: const Color(0xFF8DAF98),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        FilledButton(
+                          onPressed: _isLoading ? null : _submit,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: OceanBlue.primary,
+                            foregroundColor: OceanBlue.surface,
+                            minimumSize: const Size(0, 56),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: OceanBlue.controlRadius,
                             ),
-                            child: _isLoading
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : Text(
-                                    _isRegistering
-                                        ? _isRepairingProfile
-                                              ? strings.text(
-                                                  english: 'Save profile',
-                                                  korean: '프로필 저장',
-                                                )
-                                              : strings.text(
-                                                  english: 'Create account',
-                                                  korean: '계정 만들기',
-                                                )
-                                        : strings.text(
-                                            english: 'Log in',
-                                            korean: '로그인',
-                                          ),
-                                  ),
+                            textStyle: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: OceanBlue.surface,
+                                  ),
+                                )
+                              : Text(
+                                  _isRegistering
+                                      ? _isRepairingProfile
+                                            ? strings.text(
+                                                english: 'Save profile',
+                                                korean: '프로필 저장',
+                                              )
+                                            : strings.text(
+                                                english: 'Create account',
+                                                korean: '계정 만들기',
+                                              )
+                                      : strings.text(
+                                          english: 'Log in',
+                                          korean: '로그인',
+                                        ),
+                                ),
                         ),
                         const SizedBox(height: 18),
                         Text(
@@ -332,10 +347,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: const Color(0xFF738078),
-                                height: 1.4,
-                              ),
+                              ?.copyWith(color: OceanBlue.muted, height: 1.4),
                         ),
                       ],
                     ),
@@ -370,23 +382,14 @@ class _AuthScreenState extends State<AuthScreen> {
       validator: validator,
       decoration: InputDecoration(
         labelText: label,
-        prefixIcon: Icon(icon, color: const Color(0xFF64816D)),
+        prefixIcon: Icon(icon, color: OceanBlue.muted),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFDCE8DF)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFDCE8DF)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF247545), width: 1.5),
-        ),
-        errorMaxLines: 2,
+        fillColor: OceanBlue.surface,
+        border: OceanBlue.fieldOutline,
+        enabledBorder: OceanBlue.fieldOutline,
+        focusedBorder: OceanBlue.focusedFieldOutline,
+        errorMaxLines: 8,
       ),
     );
   }
@@ -723,8 +726,8 @@ class _ModeSelector extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFEDF4EF),
-        borderRadius: BorderRadius.circular(14),
+        color: OceanBlue.selection,
+        borderRadius: OceanBlue.controlRadius,
       ),
       child: Row(
         children: [
@@ -746,12 +749,13 @@ class _ModeSelector extends StatelessWidget {
           child: TextButton(
             onPressed: isEnabled ? () => onChanged(registerMode) : null,
             style: TextButton.styleFrom(
-              backgroundColor: selected ? Colors.white : Colors.transparent,
-              foregroundColor: selected
-                  ? const Color(0xFF247545)
-                  : const Color(0xFF647369),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+              backgroundColor: selected
+                  ? OceanBlue.surface
+                  : Colors.transparent,
+              minimumSize: const Size(0, 48),
+              foregroundColor: selected ? OceanBlue.primary : OceanBlue.muted,
+              shape: const RoundedRectangleBorder(
+                borderRadius: OceanBlue.controlRadius,
               ),
               textStyle: const TextStyle(fontWeight: FontWeight.w600),
             ),

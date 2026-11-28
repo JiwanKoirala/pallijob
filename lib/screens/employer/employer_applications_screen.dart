@@ -6,6 +6,9 @@ import 'package:pallijob/screens/chat/application_chat_screen.dart';
 import 'package:pallijob/screens/job_instance.dart';
 import 'package:pallijob/screens/student/cv/student_cv.dart';
 import 'package:pallijob/screens/student/cv/student_cv_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
+
+import 'employer_presentation.dart';
 
 class EmployerApplication {
   const EmployerApplication({
@@ -307,19 +310,8 @@ class _EmployerApplicationsScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
-      appBar: AppBar(
-        title: const Text(
-          '지원서 확인',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
-        surfaceTintColor: Colors.transparent,
-      ),
+      backgroundColor: OceanBlue.background,
+      appBar: employerAppBar(context, '지원서 확인'),
       body: FutureBuilder<List<EmployerApplication>>(
         future: _applicationsFuture,
         builder: (context, snapshot) {
@@ -365,7 +357,7 @@ class _EmployerApplicationsScreenState
                   horizontalPadding,
                   20,
                   horizontalPadding,
-                  32,
+                  32 + MediaQuery.paddingOf(context).bottom,
                 ),
                 itemCount: applications.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 12),
@@ -416,6 +408,10 @@ class _EmployerApplicationsScreenState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        backgroundColor: OceanBlue.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: OceanBlue.cardShape,
         title: Text('$decisionLabel 지원서'),
         content: Text(
           applicantName == null
@@ -431,6 +427,12 @@ class _EmployerApplicationsScreenState
           FilledButton(
             key: ValueKey('confirm-decision-${application.id}'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: decision == EmployerApplicationDecision.accepted
+                  ? OceanBlue.primary
+                  : Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: OceanBlue.surface,
+            ),
             child: Text(decisionLabel),
           ),
         ],
@@ -518,12 +520,9 @@ class _EmployerApplicationCard extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
         child: Card(
-          color: Colors.white,
+          color: OceanBlue.surface,
           elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: Color(0xFFE5EEE7)),
-          ),
+          shape: OceanBlue.cardShape,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -532,7 +531,7 @@ class _EmployerApplicationCard extends StatelessWidget {
                 Text(
                   application.jobTitle,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: const Color(0xFF173B27),
+                    color: OceanBlue.navy,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -541,7 +540,7 @@ class _EmployerApplicationCard extends StatelessWidget {
                   Text(
                     '이 채용 공고는 더 이상 이용할 수 없습니다.',
                     style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: const Color(0xFF647369)),
+                        ?.copyWith(color: OceanBlue.muted),
                   ),
                 ],
                 const SizedBox(height: 12),
@@ -556,6 +555,14 @@ class _EmployerApplicationCard extends StatelessWidget {
                       child: _ApplicationDetail(
                         label: '상태',
                         value: _formatStatus(application.status),
+                        tint: switch (application.status) {
+                          'pending' => OceanBlue.amber.withValues(alpha: 0.20),
+                          'accepted' => OceanBlue.selection,
+                          'rejected' => Theme.of(
+                            context,
+                          ).colorScheme.errorContainer,
+                          _ => OceanBlue.background,
+                        },
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -592,38 +599,61 @@ class _EmployerApplicationCard extends StatelessWidget {
                     application.canDecide &&
                     !application.jobUnavailable) ...[
                   const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      if (isUpdating) ...[
-                        const SizedBox(
+                  if (isUpdating) ...[
+                    const Row(
+                      children: [
+                        SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
-                        const SizedBox(width: 8),
-                        const Expanded(child: Text('처리 중…')),
-                      ] else
-                        const Spacer(),
-                      OutlinedButton(
-                        key: ValueKey('reject-application-${application.id}'),
-                        onPressed: isUpdating
-                            ? null
-                            : () => onDecision(
-                                EmployerApplicationDecision.rejected,
-                              ),
-                        child: const Text('거절'),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        key: ValueKey('accept-application-${application.id}'),
-                        onPressed: isUpdating
-                            ? null
-                            : () => onDecision(
-                                EmployerApplicationDecision.accepted,
-                              ),
-                        child: const Text('수락'),
-                      ),
-                    ],
+                        SizedBox(width: 8),
+                        Expanded(child: Text('처리 중…')),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          key: ValueKey('reject-application-${application.id}'),
+                          onPressed: isUpdating
+                              ? null
+                              : () => onDecision(
+                                  EmployerApplicationDecision.rejected,
+                                ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .error,
+                            side: BorderSide(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            minimumSize: const Size(0, 48),
+                          ),
+                          child: const Text('거절'),
+                        ),
+                        FilledButton(
+                          key: ValueKey('accept-application-${application.id}'),
+                          onPressed: isUpdating
+                              ? null
+                              : () => onDecision(
+                                  EmployerApplicationDecision.accepted,
+                                ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: OceanBlue.primary,
+                            foregroundColor: OceanBlue.surface,
+                            minimumSize: const Size(0, 48),
+                          ),
+                          child: const Text('수락'),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ],
@@ -636,29 +666,45 @@ class _EmployerApplicationCard extends StatelessWidget {
 }
 
 class _ApplicationDetail extends StatelessWidget {
-  const _ApplicationDetail({required this.label, required this.value});
+  const _ApplicationDetail({
+    required this.label,
+    required this.value,
+    this.tint,
+  });
 
   final String label;
   final String value;
+  final Color? tint;
 
   @override
   Widget build(BuildContext context) {
+    final detail = Text(
+      value,
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w600),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
           style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: const Color(0xFF647369)),
+              ?.copyWith(color: OceanBlue.muted),
         ),
         const SizedBox(height: 3),
-        Text(
-          value,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: const Color(0xFF173B27),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        if (tint case final color?)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: OceanBlue.controlRadius,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: detail,
+            ),
+          )
+        else
+          detail,
       ],
     );
   }
@@ -697,15 +743,15 @@ class _EmployerApplicationsState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                const CircularProgressIndicator(color: Color(0xFF247545))
+                const CircularProgressIndicator(color: OceanBlue.primary)
               else
-                Icon(icon, color: const Color(0xFF247545), size: 42),
+                Icon(icon, color: OceanBlue.primary, size: 42),
               const SizedBox(height: 20),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF173B27),
+                  color: OceanBlue.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -714,7 +760,7 @@ class _EmployerApplicationsState extends StatelessWidget {
                 message,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF647369), height: 1.45),
+                    ?.copyWith(color: OceanBlue.muted, height: 1.45),
               ),
               if (action != null) ...[const SizedBox(height: 12), action!],
             ],

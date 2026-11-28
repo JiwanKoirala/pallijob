@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/screens/chat/application_chat_screen.dart';
 import 'package:pallijob/screens/chat/chat_translation_service.dart';
 import 'package:pallijob/screens/student/job_translation_service.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 import '../../support/fake_application_chat_service.dart';
 
@@ -48,6 +49,70 @@ void main() {
       'Job application',
     );
   });
+
+  for (final (size, role) in [
+    (const Size(390, 844), ChatParticipantRole.student),
+    (const Size(320, 568), ChatParticipantRole.employer),
+  ]) {
+    testWidgets(
+      'localized chat composer fits with keyboard at ${size.width} and 2x text',
+      (tester) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        addTearDown(tester.view.resetViewInsets);
+        addTearDown(tester.view.resetPadding);
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 20);
+        final employer = role == ChatParticipantRole.employer;
+        final conversation = ChatConversation(
+          applicationId: 'job-1_student-1',
+          jobTitle: 'Cafe Assistant',
+          studentId: 'student-1',
+          employerId: 'employer-1',
+          currentUserId: employer ? 'employer-1' : 'student-1',
+          currentRole: role,
+        );
+        final service = FakeApplicationChatService(
+          conversation: Future.value(conversation),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: OceanBlue.lightTheme(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: ApplicationChatScreen(
+              applicationId: conversation.applicationId,
+              uiRole: role,
+              chatService: service,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(employer ? '채팅' : 'Chat'), findsOneWidget);
+        expect(
+          find.text(employer ? '메시지가 없습니다' : 'No messages yet'),
+          findsOneWidget,
+        );
+        final body = employer
+            ? '안녕하세요. 주말 근무 시간과 면접 일정을 확인하고 싶습니다.'
+            : 'Hello. I would like to confirm the weekend shift and interview time.';
+        await tester.enterText(find.byType(TextField), '  $body  ');
+        tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+        await tester.pumpAndSettle();
+        expect(tester.testTextInput.isVisible, isTrue);
+        final send = find.byTooltip(employer ? '메시지 보내기' : 'Send message');
+        expect(send.hitTestable(), findsOneWidget);
+        expect(tester.getSize(send).height, greaterThanOrEqualTo(48));
+        expect(tester.takeException(), isNull);
+        await tester.tap(send);
+        await tester.pumpAndSettle();
+        expect(service.sentMessages, [(conversation.applicationId, body)]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('shows a loading state while verifying the conversation', (
     tester,

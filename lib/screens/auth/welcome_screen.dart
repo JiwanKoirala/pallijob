@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/auth_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -7,7 +8,7 @@ class WelcomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
+      backgroundColor: OceanBlue.background,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -35,7 +36,7 @@ class WelcomeScreen extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.headlineSmall
                               ?.copyWith(
-                                color: const Color(0xFF173B27),
+                                color: OceanBlue.navy,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: -0.5,
                               ),
@@ -45,28 +46,25 @@ class WelcomeScreen extends StatelessWidget {
                           'Find the right part-time job in Korea.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(
-                                color: const Color(0xFF647369),
-                                height: 1.5,
-                              ),
+                              ?.copyWith(color: OceanBlue.muted, height: 1.5),
                         ),
                         const SizedBox(height: 32),
                         SizedBox(
                           width: double.infinity,
-                          height: 60,
                           child: FilledButton.icon(
                             onPressed: () =>
                                 _openAuth(context, role: 'Student'),
                             icon: const Icon(Icons.school_outlined),
                             label: const Text('Continue as Student'),
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF247545),
-                              foregroundColor: Colors.white,
+                              backgroundColor: OceanBlue.primary,
+                              foregroundColor: OceanBlue.surface,
+                              minimumSize: const Size(0, 60),
                               textStyle: const TextStyle(
                                 fontWeight: FontWeight.w600,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: OceanBlue.controlRadius,
                               ),
                             ),
                           ),
@@ -74,20 +72,20 @@ class WelcomeScreen extends StatelessWidget {
                         const SizedBox(height: 14),
                         SizedBox(
                           width: double.infinity,
-                          height: 60,
                           child: OutlinedButton.icon(
                             onPressed: () =>
                                 _openAuth(context, role: 'Employer'),
                             icon: const Icon(Icons.business_outlined),
                             label: const Text('고용주로 계속하기'),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF247545),
-                              side: const BorderSide(color: Color(0xFFB8D7C2)),
+                              foregroundColor: OceanBlue.primary,
+                              side: const BorderSide(color: OceanBlue.primary),
+                              minimumSize: const Size(0, 60),
                               textStyle: const TextStyle(
                                 fontWeight: FontWeight.w600,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: OceanBlue.controlRadius,
                               ),
                             ),
                           ),
@@ -122,23 +120,25 @@ class _BrandHeader extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: const Color(0xFF247545),
-            borderRadius: BorderRadius.circular(14),
+            color: OceanBlue.primary,
+            borderRadius: OceanBlue.controlRadius,
           ),
           child: const Icon(
             Icons.work_outline_rounded,
-            color: Colors.white,
+            color: OceanBlue.surface,
             size: 25,
           ),
         ),
         const SizedBox(width: 12),
-        const Text(
-          'PalliJob',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontSize: 25,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.7,
+        const Flexible(
+          child: Text(
+            'PalliJob',
+            style: TextStyle(
+              color: OceanBlue.navy,
+              fontSize: 25,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.7,
+            ),
           ),
         ),
       ],
@@ -160,8 +160,8 @@ class _WelcomeArtwork extends StatelessWidget {
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: const Color(0xFFEDF6EF),
-                borderRadius: BorderRadius.circular(32),
+                color: OceanBlue.selection,
+                borderRadius: OceanBlue.cardRadius,
               ),
             ),
           ),
@@ -169,11 +169,11 @@ class _WelcomeArtwork extends StatelessWidget {
             width: 116,
             height: 116,
             decoration: BoxDecoration(
-              color: const Color(0xFF247545),
+              color: OceanBlue.primary,
               borderRadius: BorderRadius.circular(36),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF247545).withValues(alpha: 0.18),
+                  color: OceanBlue.primary.withValues(alpha: 0.18),
                   blurRadius: 24,
                   offset: const Offset(0, 12),
                 ),
@@ -181,7 +181,7 @@ class _WelcomeArtwork extends StatelessWidget {
             ),
             child: const Icon(
               Icons.work_outline_rounded,
-              color: Colors.white,
+              color: OceanBlue.surface,
               size: 58,
             ),
           ),
@@ -190,7 +190,7 @@ class _WelcomeArtwork extends StatelessWidget {
             right: 34,
             child: _ArtworkBadge(
               icon: Icons.location_on_outlined,
-              color: Color(0xFF247545),
+              color: OceanBlue.primary,
             ),
           ),
           Positioned(
@@ -198,7 +198,8 @@ class _WelcomeArtwork extends StatelessWidget {
             left: 22,
             child: _ArtworkBadge(
               icon: Icons.check_circle_outline_rounded,
-              color: Color(0xFF4F8B62),
+              color: OceanBlue.navy,
+              backgroundColor: OceanBlue.amber,
             ),
           ),
         ],
@@ -208,10 +209,15 @@ class _WelcomeArtwork extends StatelessWidget {
 }
 
 class _ArtworkBadge extends StatelessWidget {
-  const _ArtworkBadge({required this.icon, required this.color});
+  const _ArtworkBadge({
+    required this.icon,
+    required this.color,
+    this.backgroundColor = OceanBlue.surface,
+  });
 
   final IconData icon;
   final Color color;
+  final Color backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -219,11 +225,11 @@ class _ArtworkBadge extends StatelessWidget {
       width: 50,
       height: 50,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: backgroundColor,
         borderRadius: BorderRadius.circular(17),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF173B27).withValues(alpha: 0.08),
+            color: OceanBlue.navy.withValues(alpha: 0.08),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),

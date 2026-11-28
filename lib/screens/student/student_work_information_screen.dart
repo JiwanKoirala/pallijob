@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 typedef ExternalResourceLauncher = Future<bool> Function(Uri uri);
 
@@ -23,17 +24,10 @@ class _StudentWorkInformationScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: const Text(
-          'Work Information & FAQ',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
+        title: OceanBlue.appBarTitle('Work Information & FAQ'),
+        backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
       ),
       body: ListView(
@@ -47,10 +41,8 @@ class _StudentWorkInformationScreenState
           const SizedBox(height: 24),
           Text(
             'Official immigration guidance',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: const Color(0xFF173B27),
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           const Text(
@@ -58,7 +50,7 @@ class _StudentWorkInformationScreenState
             'university international office. Ask about your individual visa '
             'status, the actual work, and any permission or restrictions that '
             'may apply.',
-            style: TextStyle(color: Color(0xFF536359), height: 1.5),
+            style: TextStyle(color: OceanBlue.muted, height: 1.5),
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
@@ -77,11 +69,11 @@ class _StudentWorkInformationScreenState
                   : 'Open official HiKorea guidance',
             ),
             style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF247545),
-              side: const BorderSide(color: Color(0xFF247545)),
+              foregroundColor: OceanBlue.primary,
+              side: const BorderSide(color: OceanBlue.primary),
               minimumSize: const Size.fromHeight(50),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: OceanBlue.controlRadius,
               ),
             ),
           ),
@@ -90,7 +82,7 @@ class _StudentWorkInformationScreenState
             'https://www.hikorea.go.kr/',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Color(0xFF247545),
+              color: OceanBlue.primary,
               decoration: TextDecoration.underline,
             ),
           ),
@@ -105,10 +97,8 @@ class _StudentWorkInformationScreenState
           const SizedBox(height: 28),
           Text(
             'Frequently asked questions',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: const Color(0xFF173B27),
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           const _FaqTile(
@@ -208,14 +198,14 @@ class _FaqTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: Colors.white,
+      color: OceanBlue.surface,
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: ExpansionTile(
         title: Text(
           question,
           style: const TextStyle(
-            color: Color(0xFF173B27),
+            color: OceanBlue.navy,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -224,7 +214,7 @@ class _FaqTile extends StatelessWidget {
         children: [
           Text(
             answer,
-            style: const TextStyle(color: Color(0xFF536359), height: 1.5),
+            style: const TextStyle(color: OceanBlue.muted, height: 1.5),
           ),
         ],
       ),
@@ -245,15 +235,19 @@ class _InformationPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = warning ? const Color(0xFF8A5A13) : const Color(0xFF247545);
+    final color = warning ? OceanBlue.navy : OceanBlue.primary;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: warning ? const Color(0xFFFFF8E8) : Colors.white,
+        color: warning
+            ? OceanBlue.amber.withValues(alpha: 0.14)
+            : OceanBlue.surface,
         border: Border.all(
-          color: warning ? const Color(0xFFEAD8AD) : const Color(0xFFDCE8DF),
+          color: warning
+              ? OceanBlue.amber.withValues(alpha: 0.45)
+              : OceanBlue.border,
         ),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: OceanBlue.controlRadius,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -265,7 +259,7 @@ class _InformationPanel extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             message,
-            style: const TextStyle(color: Color(0xFF536359), height: 1.5),
+            style: const TextStyle(color: OceanBlue.muted, height: 1.5),
           ),
         ],
       ),

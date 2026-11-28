@@ -1,28 +1,40 @@
 import 'package:flutter/material.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 class JobHourlyPay extends StatelessWidget {
-  const JobHourlyPay({super.key, required this.wage, this.isEmployer = false});
+  const JobHourlyPay({
+    super.key,
+    required this.wage,
+    this.isEmployer = false,
+    this.color = OceanBlue.primary,
+  });
 
   final int wage;
   final bool isEmployer;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     final amount = MaterialLocalizations.of(context).formatDecimal(wage);
     return Text(
       isEmployer ? '시급 $amount원' : '₩$amount/hr',
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-        color: const Color(0xFF247545),
-        fontWeight: FontWeight.w700,
-      ),
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(color: color, fontWeight: FontWeight.w700),
     );
   }
 }
 
 class JobVisaChips extends StatelessWidget {
-  const JobVisaChips({super.key, required this.codes});
+  const JobVisaChips({
+    super.key,
+    required this.codes,
+    this.backgroundColor = OceanBlue.selection,
+    this.foregroundColor = OceanBlue.navy,
+  });
 
   final List<String> codes;
+  final Color backgroundColor;
+  final Color foregroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +47,7 @@ class JobVisaChips extends StatelessWidget {
           for (final code in codes)
             DecoratedBox(
               decoration: BoxDecoration(
-                color: const Color(0xFFEAF4ED),
+                color: backgroundColor,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Padding(
@@ -43,7 +55,7 @@ class JobVisaChips extends StatelessWidget {
                 child: Text(
                   code,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: const Color(0xFF173B27),
+                    color: foregroundColor,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

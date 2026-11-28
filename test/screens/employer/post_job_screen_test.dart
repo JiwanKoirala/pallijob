@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pallijob/screens/employer/edit_job_screen.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/employer/post_job_screen.dart';
 import 'package:pallijob/screens/job_posting_terms.dart';
+import 'package:pallijob/screens/student/student_job_listings_screen.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 void main() {
   test('selects and trims a bounded employer name from the profile', () {
@@ -41,7 +44,99 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('채용 공고 작성'), findsOneWidget);
+    await tester.tap(find.byTooltip('뒤로'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EmployerDashboardScreen), findsOneWidget);
   });
+
+  for (final size in [const Size(390, 844), const Size(320, 568)]) {
+    testWidgets(
+      'employer dashboard routes and labels fit at ${size.width} with 2x text',
+      (tester) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(_oceanApp(const EmployerDashboardScreen()));
+
+        final post = find.text('채용 공고 등록');
+        await tester.ensureVisible(post);
+        await tester.pumpAndSettle();
+        await tester.tap(post);
+        await tester.pumpAndSettle();
+        expect(find.byType(PostJobScreen), findsOneWidget);
+        await tester.tap(find.byTooltip('뒤로'));
+        await tester.pumpAndSettle();
+        expect(find.byType(EmployerDashboardScreen), findsOneWidget);
+
+        for (final title in ['채용 공고 관리', '지원서 확인', '알림', '메시지', '내 프로필']) {
+          final action = find.text(title);
+          await tester.ensureVisible(action);
+          await tester.pumpAndSettle();
+          expect(action.hitTestable(), findsOneWidget);
+        }
+        expect(
+          tester.widget<InkWell>(find.widgetWithText(InkWell, '메시지')).onTap,
+          isNull,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    for (final editing in [false, true]) {
+      testWidgets(
+        '${editing ? 'edit' : 'posting'} form handles the keyboard and Korean validation at ${size.width} with 2x text',
+        (tester) async {
+          await tester.binding.setSurfaceSize(size);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          addTearDown(tester.view.resetViewInsets);
+          var writes = 0;
+          const listing = StudentJobListing(
+            id: 'korean-job',
+            title: '서울 주말 고객 응대와 매장 운영을 함께할 아르바이트 모집',
+            description: '방문 고객에게 주문 방법을 안내하고 매장을 정리합니다.',
+            location: '서울',
+            requirements: '주말 근무 가능',
+            employerId: 'employer-1',
+            createdAt: null,
+            hourlyWage: 12000,
+            visaRequirements: ['D-2'],
+          );
+          await tester.pumpWidget(
+            _oceanApp(
+              editing
+                  ? EditJobScreen(
+                      job: listing,
+                      updateJob: (_, _) async => writes++,
+                    )
+                  : PostJobScreen(createJob: (_) async => writes++),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final wage = find.byKey(const ValueKey('job-hourly-wage'));
+          await tester.ensureVisible(wage);
+          await tester.pumpAndSettle();
+          await tester.enterText(wage, '0');
+          tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+          await tester.pumpAndSettle();
+          expect(tester.testTextInput.isVisible, isTrue);
+          expect(tester.takeException(), isNull);
+
+          final submit = find.text(editing ? '변경 사항 저장' : '공고 등록');
+          await tester.ensureVisible(submit);
+          await tester.pumpAndSettle();
+          expect(submit.hitTestable(), findsOneWidget);
+          await tester.tap(submit);
+          tester.view.resetViewInsets();
+          await tester.pumpAndSettle();
+          final error = find.text('시급은 1원부터 1,000,000원까지 정수로 입력해 주세요.');
+          await tester.ensureVisible(error);
+          await tester.pumpAndSettle();
+          expect(error.hitTestable(), findsOneWidget);
+          expect(writes, 0);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
 
   testWidgets('shows required-field validation without submitting', (
     tester,
@@ -180,3 +275,13 @@ void main() {
     );
   });
 }
+
+MaterialApp _oceanApp(Widget home) => MaterialApp(
+  theme: OceanBlue.lightTheme(),
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: const TextScaler.linear(2)),
+    child: child!,
+  ),
+  home: home,
+);

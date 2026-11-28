@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/chat/application_chat_screen.dart';
 import 'package:pallijob/screens/job_instance.dart';
+import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'cv/student_cv.dart';
 import 'cv/student_cv_screen.dart';
@@ -98,8 +99,7 @@ class FirestoreStudentApplicationsService
   }) {
     final jobId = _stringValue(data['jobId']);
     final isMissingJob =
-        jobData == null ||
-        !matchesJobInstanceIfRecorded(data, jobData);
+        jobData == null || !matchesJobInstanceIfRecorded(data, jobData);
     final employerId = jobData?['employerId'];
     final dateValue = data['dateApplied'];
 
@@ -127,8 +127,7 @@ class FirestoreStudentApplicationsService
           employerId is String &&
           employerId.trim().isNotEmpty &&
           employerId != studentId &&
-          (!data.containsKey('employerId') ||
-              data['employerId'] == employerId),
+          (!data.containsKey('employerId') || data['employerId'] == employerId),
     );
   }
 
@@ -182,17 +181,10 @@ class _StudentApplicationsScreenState extends State<StudentApplicationsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF8),
+      backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: const Text(
-          'My Applications',
-          style: TextStyle(
-            color: Color(0xFF173B27),
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FBF8),
+        title: OceanBlue.appBarTitle('My Applications'),
+        backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
         actions: [
           IconButton(
@@ -297,12 +289,9 @@ class _ApplicationCard extends StatelessWidget {
         : 'Applied ${MaterialLocalizations.of(context).formatMediumDate(application.dateApplied!)}';
 
     return Card(
-      color: Colors.white,
+      color: OceanBlue.surface,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFE5EEE7)),
-      ),
+      shape: OceanBlue.cardShape,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -313,7 +302,7 @@ class _ApplicationCard extends StatelessWidget {
               children: [
                 const Icon(
                   Icons.work_outline_rounded,
-                  color: Color(0xFF247545),
+                  color: OceanBlue.primary,
                   size: 22,
                 ),
                 const SizedBox(width: 10),
@@ -321,13 +310,11 @@ class _ApplicationCard extends StatelessWidget {
                   child: Text(
                     application.jobTitle,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: const Color(0xFF173B27),
+                      color: OceanBlue.navy,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                _StatusLabel(status: application.status),
               ],
             ),
             const SizedBox(height: 10),
@@ -335,7 +322,7 @@ class _ApplicationCard extends StatelessWidget {
               children: [
                 const Icon(
                   Icons.location_on_outlined,
-                  color: Color(0xFF64816D),
+                  color: OceanBlue.muted,
                   size: 18,
                 ),
                 const SizedBox(width: 6),
@@ -343,16 +330,24 @@ class _ApplicationCard extends StatelessWidget {
                   child: Text(
                     application.location,
                     style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: const Color(0xFF647369)),
+                        ?.copyWith(color: OceanBlue.muted),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
-            Text(
-              dateText,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: const Color(0xFF647369)),
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _StatusLabel(status: application.status),
+                Text(
+                  dateText,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: OceanBlue.muted),
+                ),
+              ],
             ),
             if (application.cvSnapshot case final cv?) ...[
               const SizedBox(height: 12),
@@ -402,15 +397,18 @@ class _StatusLabel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFFEAF4ED),
-        borderRadius: BorderRadius.circular(20),
+        color: switch (status) {
+          'pending' => OceanBlue.amber.withValues(alpha: 0.20),
+          'accepted' => OceanBlue.selection,
+          'rejected' => Theme.of(context).colorScheme.errorContainer,
+          _ => OceanBlue.background,
+        },
+        borderRadius: OceanBlue.controlRadius,
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: const Color(0xFF247545),
-          fontWeight: FontWeight.w700,
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -434,7 +432,7 @@ class _ApplicationsState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
@@ -442,15 +440,15 @@ class _ApplicationsState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                const CircularProgressIndicator(color: Color(0xFF247545))
+                const CircularProgressIndicator(color: OceanBlue.primary)
               else
-                Icon(icon, color: const Color(0xFF247545), size: 42),
+                Icon(icon, color: OceanBlue.primary, size: 42),
               const SizedBox(height: 20),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF173B27),
+                  color: OceanBlue.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -459,7 +457,7 @@ class _ApplicationsState extends StatelessWidget {
                 message,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF647369), height: 1.45),
+                    ?.copyWith(color: OceanBlue.muted, height: 1.45),
               ),
               if (action != null) ...[const SizedBox(height: 12), action!],
             ],
