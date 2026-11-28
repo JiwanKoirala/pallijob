@@ -1,36 +1,63 @@
 # PalliJob
 
-PalliJob is a Flutter capstone app that connects international students in South Korea with part-time employers. Students often have to piece together job listings, workplace expectations, and visa guidance across different services and languages. PalliJob brings those tasks together and gives employers a place to manage listings and applications.
+PalliJob is a capstone application for international students looking for
+part-time work in South Korea and employers managing student applications.
+It brings job listings, applications, and work information into one place.
 
-## What the app does
+## What you can do
 
 | Students | Employers |
 | --- | --- |
-| Browse and filter jobs, read work and visa guidance, translate Korean job details on supported mobile devices | Post, edit, and manage jobs |
-| Prepare a private CV, choose whether to attach it, apply, and track application status | Review applications, view submitted CVs, and accept or reject applicants |
-| Practice interviews and workplace Korean, use the work FAQ, and participate in the student community | Open eligible application chats and receive application notifications |
+| Browse and filter jobs by details such as location, work type, and schedule | Publish, edit, and manage job listings |
+| Create a private CV, choose whether to attach it to an application, and track decisions | Review applications and submitted CVs, then accept or reject applicants |
+| Read Korean work and visa guidance, practice interviews and workplace Korean, and use the student community | Open eligible application conversations and receive in-app notifications |
 
-Both roles use email/password authentication, persistent sessions, application chat, and in-app notifications. Chat translation runs on supported Android and iOS devices. Email verification confirms control of an inbox. Student and employer roles are currently self-selected.
+Both roles support Email/Password and Google sign-in, verified email, persistent
+sessions, and application chat. Supported Android and iOS devices offer native
+translation for eligible chat and job content. Student and employer roles are
+self-selected. Email verification confirms inbox control. Employers are not
+independently vetted, and work and visa guidance links to official resources.
+
+## Screenshots
+
+Captured from the local Web build with the Firebase Emulator Suite. The
+screens show the role chooser and Student sign-in before any account data is
+entered.
+
+| Choose a role | Student sign-in |
+| --- | --- |
+| [![Welcome screen with Student and Employer choices](docs/screenshots/welcome.png)](docs/screenshots/welcome.png) | [![Student sign-in with Google and email options](docs/screenshots/student-sign-in.png)](docs/screenshots/student-sign-in.png) |
 
 ## Architecture
 
-Flutter handles the Android, iOS, and web interfaces. Firebase Authentication manages identity and sessions. Cloud Firestore stores profiles, jobs, applications, messages, notifications, CVs, and community content. Firestore Security Rules enforce ownership and control access to verified accounts. Firebase Hosting serves the web build. Native ML Kit translates on device after downloading the language models.
+- **Client:** Flutter and Dart target Web, Android, and iOS. Platform layers
+  provide native translation, using ML Kit on Android and Apple Translation on
+  supported iOS versions. Flutter TTS supports Korean pronunciation practice.
+- **Identity:** Firebase Authentication handles password credentials, Google
+  sign-in, verification, and recovery. Profiles and records use Firebase UIDs.
+  Legacy profiles can complete required fields in place.
+- **Data:** Cloud Firestore stores profiles, jobs, applications, CVs, messages,
+  notifications, and community content. Security Rules enforce verification,
+  profile completeness, and ownership where required.
+- **Delivery:** Firebase Hosting serves versioned Web builds. Explicit build
+  environments isolate staging and production on all three platforms.
 
 | Path | Contents |
 | --- | --- |
-| `lib/screens/` | Auth, student, employer, chat, and notification flows |
-| `lib/theme/` | Shared Ocean Blue components and styles |
-| `firestore.rules`, `firestore.indexes.json` | Database access and indexes |
-| `firebase.emulator.json`, `firebase.test.json` | Separate development and rules-test emulator configurations |
-| `test/` | Flutter and Firestore rules tests |
-| `tool/build_hosting_web.mjs` | Versioned staging or production web build |
-| `docs/SECURITY_HARDENING.md`, `docs/OPERATOR_RUNBOOK.md` | Security rollout, recovery, moderation, and incident procedures |
+| `lib/screens/` | Authentication, student, employer, chat, and community flows |
+| `firestore.rules`, `firestore.indexes.json` | Data authorization and indexes |
+| `firebase.emulator.json`, `firebase.test.json` | Separate demo projects for development and test execution |
+| `test/`, `tool/` | Flutter and Firestore tests, signing checks, and build tools |
 
 ## Run locally
 
-Install Flutter with the Dart SDK version required by `pubspec.yaml`, Chrome, Node.js and npm, the Firebase CLI, and Java for the Firestore emulator. From the repository root:
+Install Flutter 3.47 or newer with the Dart version required by
+`pubspec.yaml`, Chrome, Node.js and npm, the Firebase CLI, and Java. Clone
+this repository after access has been granted, then run these commands.
 
 ```sh
+git clone https://github.com/JiwanKoirala/pallijob.git
+cd pallijob
 flutter pub get
 npm --prefix test/firestore ci
 firebase emulators:start --config firebase.emulator.json --only auth,firestore --project demo-pallijob-dev
@@ -42,24 +69,38 @@ In a second terminal:
 flutter run -d chrome --web-port=7357 --dart-define=PALLIJOB_USE_EMULATORS=true
 ```
 
-Use the same localhost origin and port between test sessions. Create synthetic accounts in the app. Follow verification links from the Auth emulator output or UI. The app's explicit emulator switch is available for debug web builds. The Hosting emulator alone serves files and leaves the app's Auth and Firestore endpoints configured as built. Builds without the switch use the repository's normal Firebase configuration.
+Use synthetic accounts. The Auth emulator exposes verification links in its
+output or UI. Keep the same localhost origin and port to restore the browser
+session. The demo switch is for debug Web builds.
 
-For staging and production builds, see [Firebase environments](docs/FIREBASE_ENVIRONMENTS.md).
-
-## Run tests
-
-The Firestore rules command starts and stops a separate emulator. The development emulators may remain running.
+## Test and build
 
 ```sh
 flutter analyze
 flutter test
 npm --prefix test/firestore test
+npm --prefix test/firestore test -- --ownership-only
+python3 test/native_firebase_config_test.py
 ```
 
-The rule runner uses `firebase.test.json`, `demo-pallijob-rules-test`, and Firestore port 8187. **Cleanup deletes all records in that test emulator project.** The runner rejects development and non-loopback targets. Use synthetic fixtures for code, screenshots, and portfolio demos.
+The rules suites clear records only in their dedicated demo emulator project.
+For staging Web builds, run `node tool/build_hosting_web.mjs staging`.
+Android and iOS builds require the appropriate Firebase registrations and
+native toolchains. See the [Firebase environment guide](docs/FIREBASE_ENVIRONMENTS.md)
+for installation, environment validation, release signing, deployment, and
+rollback. Verify the target project and selected artifact before any deploy.
 
-## Security, limitations, and status
+## Security and release status
 
-Firestore rules restrict private data by role and ownership. Firebase manages password credentials and sessions. Legacy chats without a trustworthy employer association require a reviewed migration before they can be reopened. Email verification does not establish student eligibility or employer identity. Password reset uses a link sent by Firebase. To correct a sign-in address, use the verification screen or profile. Enter the current password and confirm the new address through its verification link. Manual employer approval is a proposal. The visa and work information screens provide guidance and link to official information.
+See the [security guide](docs/SECURITY_HARDENING.md) for Firestore ownership
+checks, account recovery, and staged rollout. The [operator runbook](docs/OPERATOR_RUNBOOK.md)
+covers moderation and incident handling. The [publication and release checklist](docs/PUBLIC_RELEASE_CHECKLIST.md)
+records outstanding public-repository and production release requirements.
+This README does not announce a production release.
 
-PalliJob is a capstone project. Production security and public repository release require the checks in the security guide. Contributor and institutional approval is required before assigning an open-source license or granting redistribution rights.
+## Licensing and sources
+
+PalliJob has no project-wide license declaration. Third-party components
+retain their own terms. See [third-party notices](docs/THIRD_PARTY_NOTICES.md)
+for Flutter template assets and where to find dependency notices. Work and visa
+articles link to their official sources in the app.
