@@ -74,3 +74,8 @@ serviceAccountKey.json
 
 # Local VS Code settings
 .vscode/
+# Local Firebase registrations and build-generated Hosting config.
+/android/app/src/staging/google-services.json
+/ios/Firebase/staging/GoogleService-Info.plist
+/ios/Firebase/*/GoogleSignIn.xcconfig
+/firebase.hosting.*.local.json

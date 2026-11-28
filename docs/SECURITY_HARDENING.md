@@ -30,21 +30,20 @@ Obtain the approved SHA-256 fingerprint from the project owner's independently a
 ```sh
 keytool -printcert -file /path/to/independently-approved-certificate.pem
 export PALLIJOB_APPROVED_ANDROID_SIGNER_SHA256='<approved SHA-256 fingerprint>'
-flutter build apk --release
-flutter build appbundle --release
+python3 tool/firebase_native.py build android production --release
+python3 tool/firebase_native.py build android production --release --apk
 ```
 
-Use the JDK that runs Gradle, with `keytool` and `jarsigner` on PATH. The checked-in Gradle wrapper can also assemble both artifacts with configuration caching explicitly disabled.
+Use the JDK that runs Gradle, with `keytool` and `jarsigner` on PATH. Use the environment-aware native build wrapper to provide the matching Firebase registration. Leave Gradle configuration caching disabled for release.
 
 ```sh
-(cd android && ./gradlew --no-configuration-cache :app:assembleRelease :app:bundleRelease)
 ANDROID_SDK_ROOT="$HOME/Library/Android/sdk"
-"$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
-jarsigner -verify build/app/outputs/bundle/release/app-release.aab
-keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab
+"$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose --print-certs build/app/outputs/flutter-apk/app-production-release.apk
+jarsigner -verify build/app/outputs/bundle/productionRelease/app-production-release.aab
+keytool -printcert -jarfile build/app/outputs/bundle/productionRelease/app-production-release.aab
 ```
 
-The APK path above is Flutter's output. For direct Gradle assembly, the APK is under `build/app/outputs/apk/release/`. Adjust the SDK path and build-tools version to match the machine. Check the exact artifact you intend to distribute against the approved fingerprint. If PalliJob later adopts Google Play App Signing, the local AAB uses the upload key, while Play-distributed APKs use the separate Play app-signing certificate. Verify each against its own approved record. [Android signing guidance](https://developer.android.com/studio/publish/app-signing)
+The APK path above is Flutter's output. For direct Gradle assembly, the APK is under `build/app/outputs/apk/production/release/`. Adjust the SDK path and build-tools version to match the machine. Check the exact artifact you intend to distribute against the approved fingerprint. If PalliJob later adopts Google Play App Signing, the local AAB uses the upload key, while Play-distributed APKs use the separate Play app-signing certificate. Verify each against its own approved record. [Android signing guidance](https://developer.android.com/studio/publish/app-signing)
 
 Approval is an external trust decision. A developer who can edit the checkout or the local environment can intentionally change the policy. Protect the CI variable and release branch, and check the final artifact independently. For a key change, the owner must verify the new certificate and the applicable Android upgrade or upload-key rotation path before updating the approved fingerprint. The owner must also approve the production key custody, signer, and distribution workflow. Only synthetic certificates were used for local signing validation.
 
@@ -80,32 +79,12 @@ Phase 2 passed Flutter static analysis and 261 Flutter tests, up from 251. The i
 
 In Chrome against the local demo emulators, a persisted synthetic account was gated and admitted after the app refreshed its verified token. The Firebase Auth emulator verified address correction and password reset on the same UID. The app synchronized the corrected profile email and retained the original CV. The Firestore rules tests retained application and CV access for the same UID across an address change. Native-device sign-in, real email delivery, production-signed releases, and production Firebase settings remain unverified.
 
-## Set up a separate Firebase project for release testing
+## Set up Firebase for release testing
 
-1. In Firebase Console, create a separate project with a unique ID. Use synthetic accounts and data. Do not copy production users, credentials, or exports into it.
-2. In the new project, enable **Authentication → Sign-in method → Email/Password**. Under **Authentication → Settings → Authorized domains**, add only the test origins you will use. Review the verification, email-change, and reset templates and verify that their action and return URLs belong to the test project or its test origins.
-3. Create the default **Firestore Database** in production mode in an approved location. In a disposable copy of the repository, register the web, Android, and iOS apps with FlutterFire. The registered Android application ID and iOS bundle ID must match the test builds. For an unchanged build of this repository they are both `com.pallijob.pallijob`. [FlutterFire setup](https://firebase.google.com/docs/flutter/setup)
-4. From that disposable copy, run the following only after the test project has been approved. Set the variable to the actual test project ID. Inspect the generated `lib/firebase_options.dart`, Android `google-services.json`, and Apple `GoogleService-Info.plist` to confirm they all point to that project before launching the app. Keep the production checkout unchanged.
-
-```sh
-export PALLIJOB_NONPROD_PROJECT='<your approved nonproduction project ID>'
-test -n "$PALLIJOB_NONPROD_PROJECT" &&
-  test "$PALLIJOB_NONPROD_PROJECT" != 'pallijob-1' &&
-  flutterfire configure --project="$PALLIJOB_NONPROD_PROJECT" --platforms=android,ios,web
-```
-
-5. Use the test project's Firestore rules and indexes, with explicit approval for that project. If testing the staged rollout, generate the ownership-only rules as described below and point a separate test Firebase config at that file. For the enforced test, use the tracked `firestore.rules` and `firestore.indexes.json`. Check index build status in the console before interpreting query failures.
-6. On Chrome and physical Android and iOS devices, use only the test-project builds. From the configured disposable copy, list devices and select one at a time. These builds use the test Firebase configuration from step 4.
-
-```sh
-flutter pub get
-flutter devices
-flutter run -d chrome --web-port=7357
-flutter run -d <Android-device-ID>
-flutter run -d <iOS-device-ID>
-```
-
-7. Register a student and an employer using inboxes you control. Test real signup verification, incorrect-address correction with the correct and an incorrect password, reset links for an existing and a nonexistent account, link expiry or replay, sign-out, reload, and app resume. Verify that the change keeps the same Firebase UID and that a synthetic application and CV remain with that UID. Test a persisted unverified session on the old client, then update it and verify the recovery path. Record the app version, platform, project ID, and pass or fail. Keep emails and action codes out of screenshots and logs.
+Use the named staging environment and the build and registration steps in the
+[Firebase environments runbook](FIREBASE_ENVIRONMENTS.md). Test only with
+approved synthetic accounts. Verify real email delivery, email correction,
+password reset, app resume, and stable UID ownership across devices.
 
 ## Verify manually before release
 
@@ -125,7 +104,7 @@ flutter run -d <iOS-device-ID>
 | 4. Rules enforcement | Confirm adoption and a staffed support path. Review the exact target and deploy only the tested rules when authorized. Verify representative reads and writes immediately with approved accounts. |
 | 5. Monitor | Track authorization failures, verification failures, and lockout reports. Compare with pre-release levels and pause further rollout if errors rise. |
 
-The tracked `firestore.rules` always enforces verification. Before client adoption, an ownership-only revision can close the historical chat gap while allowing older authenticated clients to use their existing features. It retains role, ownership, and profile-email checks. Test both revisions in the isolated demo project.
+The tracked `firestore.rules` always enforces verification. Before client adoption, an ownership-only revision can close the historical chat gap while allowing older authenticated clients to use their existing features. It retains role, ownership, profile completeness, and profile-email checks. Older clients may still require an update to repair an incomplete profile. Test both revisions in the isolated demo project.
 
 ```sh
 npm --prefix test/firestore test
@@ -133,8 +112,8 @@ npm --prefix test/firestore test -- --ownership-only
 node test/firestore/run_rules_tests.mjs --print-ownership-only > /tmp/pallijob-ownership-only.rules
 ```
 
-Review the generated diff before using this artifact. It should change only the feature-level verification predicate. Never substitute it for the tracked enforcement rules. Under an explicit production approval, use an isolated Firebase config pointing to the selected reviewed rules file and specify the approved target. Deploy the ownership-only revision first if needed. Use the enforced revision after stage 4 readiness. For a rollback after enforcement, the reviewed ownership-only revision restores older-client access while retaining the chat fix.
+Review the generated diff before using this artifact. It should change only the feature-level verification predicate. Never substitute it for the tracked enforcement rules. Under an explicit production approval, use an isolated Firebase config pointing to the selected reviewed rules file and specify the approved target. Deploy the ownership-only revision first if needed. Use the enforced revision after stage 4 readiness. For a rollback after enforcement, a reviewed rollback must retain the chat fix and explicitly account for clients that cannot repair incomplete profiles.
 
-Restore the prior Hosting release for a frontend regression. Roll rules back only to a reviewed snapshot that retains historical ownership checks. Recover migrated data only from a protected backup through separately authorized procedures. Target an approved project explicitly when deploying. A Hosting release uses the tested `node tool/build_hosting_web.mjs` artifact and `firebase deploy --only hosting --project <approved-project>`. Rules deployment uses `firebase deploy --only firestore:rules --project <approved-project>`.
+Restore the prior Hosting release for a frontend regression. Roll rules back only to a reviewed snapshot that retains historical ownership checks. Recover migrated data only from a protected backup through separately authorized procedures. Target an approved project explicitly when deploying. Use the environment-specific artifact and explicit targets in the [Firebase environments runbook](FIREBASE_ENVIRONMENTS.md).
 
 See [the operator runbook](OPERATOR_RUNBOOK.md) for moderation and incident response.

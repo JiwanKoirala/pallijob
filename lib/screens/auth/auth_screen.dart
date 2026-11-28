@@ -10,6 +10,8 @@ import 'package:pallijob/screens/student/student_dashboard_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'account_recovery.dart';
+import 'google_auth_service.dart';
+import 'profile_requirements.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -18,16 +20,26 @@ class AuthScreen extends StatefulWidget {
     this.startWithLogin = false,
     this.onAuthenticated,
     this.profileSetupUid,
+    this.profileRoleLocked = false,
     this.onProfileSignOut,
     this.onBack,
+    this.googleAuth,
+    this.isAuthenticatedUid,
+    this.currentUserUid,
+    this.currentUserEmail,
   }) : assert(role == 'Student' || role == 'Employer');
 
   final String role;
   final bool startWithLogin;
   final String? profileSetupUid;
+  final bool profileRoleLocked;
   final Future<void> Function(String uid)? onProfileSignOut;
   final VoidCallback? onBack;
   final void Function(String uid, String role)? onAuthenticated;
+  final GoogleAuthService? googleAuth;
+  final bool Function(String uid)? isAuthenticatedUid;
+  final String? Function()? currentUserUid;
+  final String? Function()? currentUserEmail;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -48,10 +60,18 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isSigningOut = false;
   bool get _isBusy => _isLoading || _isSigningOut;
   late String? _profileSetupUid = widget.profileSetupUid;
+  late String? _selectedProfileRole = widget.profileSetupUid == null
+      ? null
+      : widget.role;
+  String? _profileCompletionRole;
   bool get _isRepairingProfile => _profileSetupUid != null;
+  bool get _profileRoleConfirmed =>
+      !_isRepairingProfile || _selectedProfileRole != null;
 
-  bool get _isStudent => widget.role == 'Student';
+  bool get _isStudent => (_selectedProfileRole ?? widget.role) == 'Student';
   RoleAwareStrings get _strings => RoleAwareStrings(isEmployer: !_isStudent);
+  GoogleAuthService get _googleAuth =>
+      widget.googleAuth ?? FirebaseGoogleAuthService.instance;
 
   @override
   void dispose() {
@@ -192,7 +212,80 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                           const SizedBox(height: 24),
                         ],
-                        if ((_isRegistering || _isRepairingProfile) &&
+                        if (!_isRepairingProfile) ...[
+                          _GoogleContinueButton(
+                            busy: _isBusy,
+                            onPressed: _continueWithGoogle,
+                          ),
+                          const SizedBox(height: 18),
+                          Row(
+                            children: [
+                              const Expanded(child: Divider()),
+                              Flexible(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: Text(
+                                    strings.text(
+                                      english: 'or continue with email',
+                                      korean: '또는 이메일로 계속하기',
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    softWrap: true,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: OceanBlue.muted),
+                                  ),
+                                ),
+                              ),
+                              const Expanded(child: Divider()),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+                        if (_isRepairingProfile &&
+                            !widget.profileRoleLocked) ...[
+                          Text(
+                            strings.text(
+                              english: 'Choose your account type',
+                              korean: '계정 유형을 선택해 주세요',
+                            ),
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  color: OceanBlue.navy,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _profileRoleButton(
+                                  label: strings.text(
+                                    english: 'Student',
+                                    korean: '학생',
+                                  ),
+                                  role: 'Student',
+                                  icon: Icons.school_outlined,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _profileRoleButton(
+                                  label: strings.text(
+                                    english: 'Employer',
+                                    korean: '고용주',
+                                  ),
+                                  role: 'Employer',
+                                  icon: Icons.business_outlined,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+                        if (_profileRoleConfirmed &&
+                            (_isRegistering || _isRepairingProfile) &&
                             _isStudent)
                           _textField(
                             controller: _fullNameController,
@@ -203,11 +296,12 @@ class _AuthScreenState extends State<AuthScreen> {
                             icon: Icons.person_outline,
                             textCapitalization: TextCapitalization.words,
                             validator: (value) => _required(
-                              value,
+                              hasRequiredProfileText(value) ? value : null,
                               strings.text(english: 'Full name', korean: '성함'),
                             ),
                           ),
-                        if ((_isRegistering || _isRepairingProfile) &&
+                        if (_profileRoleConfirmed &&
+                            (_isRegistering || _isRepairingProfile) &&
                             !_isStudent) ...[
                           _textField(
                             controller: _businessNameController,
@@ -218,7 +312,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             icon: Icons.business_outlined,
                             textCapitalization: TextCapitalization.words,
                             validator: (value) => _required(
-                              value,
+                              hasRequiredProfileText(value) ? value : null,
                               strings.text(
                                 english: 'Business name',
                                 korean: '회사명',
@@ -235,7 +329,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             icon: Icons.person_outline,
                             textCapitalization: TextCapitalization.words,
                             validator: (value) => _required(
-                              value,
+                              hasRequiredProfileText(value) ? value : null,
                               strings.text(
                                 english: 'Employer full name',
                                 korean: '담당자 성함',
@@ -334,7 +428,9 @@ class _AuthScreenState extends State<AuthScreen> {
                         ],
                         const SizedBox(height: 24),
                         FilledButton(
-                          onPressed: _isBusy ? null : _submit,
+                          onPressed: _isBusy || !_profileRoleConfirmed
+                              ? null
+                              : _submit,
                           style: FilledButton.styleFrom(
                             backgroundColor: OceanBlue.primary,
                             foregroundColor: OceanBlue.surface,
@@ -426,6 +522,81 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
       ),
     );
+  }
+
+  Widget _profileRoleButton({
+    required String label,
+    required String role,
+    required IconData icon,
+  }) {
+    final selected = _selectedProfileRole == role;
+    return OutlinedButton(
+      key: ValueKey('profile-role-$role'),
+      onPressed: _isBusy
+          ? null
+          : () => setState(() => _selectedProfileRole = role),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: selected ? OceanBlue.surface : OceanBlue.primary,
+        backgroundColor: selected ? OceanBlue.primary : OceanBlue.surface,
+        side: const BorderSide(color: OceanBlue.primary),
+        minimumSize: const Size(0, 52),
+        shape: RoundedRectangleBorder(borderRadius: OceanBlue.controlRadius),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon),
+          const SizedBox(width: 6),
+          Flexible(child: Text(label, textAlign: TextAlign.center)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _continueWithGoogle() async {
+    if (_isBusy || _isRepairingProfile) return;
+    setState(() => _isLoading = true);
+    try {
+      final identity = await _googleAuth.signIn();
+      if (identity == null) return;
+      final profile = await _googleAuth.loadProfile(identity.uid);
+      if (!mounted) return;
+      if (profile == null) {
+        _fullNameController.text = identity.displayName?.trim() ?? '';
+        _emailController.text = identity.email?.trim() ?? '';
+        setState(() {
+          _profileSetupUid = identity.uid;
+          _selectedProfileRole = null;
+          _profileCompletionRole = null;
+          _isRegistering = true;
+        });
+        return;
+      }
+
+      final role = profile.role;
+      if (role != 'student' && role != 'employer') {
+        await signOutPalliJob(expectedUid: identity.uid);
+        _showMessage(
+          _strings.text(
+            english: 'This account has no valid profile role. You have been signed out; contact support.',
+            korean: '계정 유형이 올바르지 않아 로그아웃되었습니다. 고객 지원에 문의해 주세요.',
+          ),
+        );
+        return;
+      }
+      _showSuccess(identity.uid, role);
+    } on FirebaseAuthException catch (error) {
+      _showMessage(_googleAuthErrorMessage(error));
+    } on Exception {
+      _showMessage(
+        _strings.text(
+          english: 'Could not complete Google sign-in. Check your connection and try again.',
+          korean: 'Google 로그인에 실패했습니다. 네트워크를 확인한 후 다시 시도해 주세요.',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Widget _textField({
@@ -557,12 +728,14 @@ class _AuthScreenState extends State<AuthScreen> {
 
     setState(() => _isLoading = true);
     try {
-      final auth = FirebaseAuth.instance;
-      final email = _emailController.text.trim().toLowerCase();
-
       if (_isRepairingProfile) {
-        final user = auth.currentUser;
-        if (user == null || user.uid != _profileSetupUid) {
+        final activeUid =
+            widget.currentUserUid?.call() ??
+            FirebaseAuth.instance.currentUser?.uid;
+        final activeEmail =
+            widget.currentUserEmail?.call() ??
+            FirebaseAuth.instance.currentUser?.email;
+        if (activeUid == null || activeUid != _profileSetupUid) {
           setState(() {
             _profileSetupUid = null;
             _isRegistering = false;
@@ -577,14 +750,17 @@ class _AuthScreenState extends State<AuthScreen> {
           return;
         }
         await _saveProfile(
-          uid: user.uid,
-          email: user.email ?? email,
+          uid: activeUid,
+          email: activeEmail ?? _emailController.text.trim().toLowerCase(),
           isNewProfile: false,
         );
         if (!mounted) return;
-        _showSuccess(user.uid);
+        _showSuccess(activeUid, _profileCompletionRole);
         return;
       }
+
+      final auth = FirebaseAuth.instance;
+      final email = _emailController.text.trim().toLowerCase();
 
       if (_isRegistering) {
         final credential = await auth.createUserWithEmailAndPassword(
@@ -646,7 +822,9 @@ class _AuthScreenState extends State<AuthScreen> {
             .get(const GetOptions(source: Source.server))
             .timeout(const Duration(seconds: 15));
       } on Exception {
-        if (auth.currentUser?.uid == user.uid) await auth.signOut();
+        if (auth.currentUser?.uid == user.uid) {
+          await signOutPalliJob(expectedUid: user.uid);
+        }
         _showMessage(
           _strings.text(
             english: 'We could not verify your account role. You have been logged out; please try again later.',
@@ -663,6 +841,8 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() {
           _isRegistering = true;
           _profileSetupUid = user.uid;
+          _selectedProfileRole = null;
+          _profileCompletionRole = null;
         });
         _showMessage(
           _strings.text(
@@ -676,7 +856,7 @@ class _AuthScreenState extends State<AuthScreen> {
       final expectedRole = _isStudent ? 'student' : 'employer';
       final savedRole = profile.data()?['role'];
       if (savedRole != expectedRole) {
-        await auth.signOut();
+        await signOutPalliJob(expectedUid: user.uid);
         final selectedRole = _strings.text(
           english: _isStudent ? 'Student' : 'Employer',
           korean: _isStudent ? 'Student' : '고용주',
@@ -704,7 +884,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
       if (!mounted) return;
       TextInput.finishAutofillContext();
-      _showSuccess(user.uid);
+      _showSuccess(user.uid, _profileCompletionRole);
     } on FirebaseAuthException catch (error) {
       _showMessage(_authErrorMessage(error));
     } on FirebaseException {
@@ -716,6 +896,13 @@ class _AuthScreenState extends State<AuthScreen> {
           korean: _isRepairingProfile
               ? '프로필을 저장하지 못했지만 계정은 사용할 수 있습니다. 네트워크를 확인한 후 다시 시도해 주세요.'
               : '요청을 완료하지 못했습니다. 다시 시도해 주세요.',
+        ),
+      );
+    } on Exception {
+      _showMessage(
+        _strings.text(
+          english: 'Could not complete your request. Check your connection and try again.',
+          korean: '요청을 완료하지 못했습니다. 네트워크를 확인한 후 다시 시도해 주세요.',
         ),
       );
     } finally {
@@ -736,6 +923,37 @@ class _AuthScreenState extends State<AuthScreen> {
     required String email,
     required bool isNewProfile,
   }) async {
+    if (_isRepairingProfile) {
+      if (widget.profileRoleLocked) {
+        await _googleAuth.completeExistingProfile(
+          uid: uid,
+          role: _isStudent ? 'student' : 'employer',
+          fullName: _fullNameController.text.trim(),
+          businessName: _isStudent ? null : _businessNameController.text.trim(),
+        );
+      } else {
+        try {
+          await _googleAuth.createProfile(
+            uid: uid,
+            role: _isStudent ? 'student' : 'employer',
+            fullName: _fullNameController.text.trim(),
+            email: email,
+            businessName: _isStudent
+                ? null
+                : _businessNameController.text.trim(),
+          );
+        } on GoogleProfileAlreadyExists {
+          final existing = await _googleAuth.loadProfile(uid);
+          final role = existing?.role;
+          if (role == 'student' || role == 'employer') {
+            _profileCompletionRole = role;
+            return;
+          }
+          rethrow;
+        }
+      }
+      return;
+    }
     final profile = <String, Object>{
       'role': _isStudent ? 'student' : 'employer',
       'fullName': _fullNameController.text.trim(),
@@ -753,14 +971,18 @@ class _AuthScreenState extends State<AuthScreen> {
         .set(profile, SetOptions(merge: true));
   }
 
-  void _showSuccess(String uid) {
-    if (_isSigningOut || FirebaseAuth.instance.currentUser?.uid != uid) return;
+  void _showSuccess(String uid, [String? authenticatedRole]) {
+    final isCurrentUser =
+        widget.isAuthenticatedUid?.call(uid) ??
+        FirebaseAuth.instance.currentUser?.uid == uid;
+    if (_isSigningOut || !isCurrentUser) return;
+    final role = authenticatedRole ?? (_isStudent ? 'student' : 'employer');
     final onAuthenticated = widget.onAuthenticated;
     if (onAuthenticated != null) {
-      onAuthenticated(uid, _isStudent ? 'student' : 'employer');
+      onAuthenticated(uid, role);
       return;
     }
-    if (_isStudent) {
+    if (role == 'student') {
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(builder: (_) => const StudentDashboardScreen()),
         (_) => false,
@@ -772,6 +994,34 @@ class _AuthScreenState extends State<AuthScreen> {
       MaterialPageRoute<void>(builder: (_) => const EmployerDashboardScreen()),
       (_) => false,
     );
+  }
+
+  String _googleAuthErrorMessage(FirebaseAuthException error) {
+    final english = switch (error.code) {
+      'popup-closed-by-user' ||
+      'cancelled-popup-request' => 'Google sign-in was cancelled.',
+      'popup-blocked' =>
+        'Allow popups for this site, then try Google sign-in again.',
+      'account-exists-with-different-credential' => 'This email already has a PalliJob account. Sign in with that method, then connect Google from your profile.',
+      'credential-already-in-use' => 'This Google account belongs to another Firebase account. Accounts were not merged.',
+      'network-request-failed' =>
+        'Check your internet connection and try again.',
+      'operation-not-allowed' =>
+        'Google sign-in is not enabled for this app yet.',
+      _ => 'Could not sign in with Google. Please try again.',
+    };
+    final korean = switch (error.code) {
+      'popup-closed-by-user' ||
+      'cancelled-popup-request' => 'Google 로그인이 취소되었습니다.',
+      'popup-blocked' => '이 사이트의 팝업을 허용한 뒤 다시 시도해 주세요.',
+      'account-exists-with-different-credential' => '이 이메일은 다른 PalliJob 로그인 방식에 연결되어 있습니다. 해당 방식으로 로그인한 뒤 프로필에서 Google을 연결해 주세요.',
+      'credential-already-in-use' =>
+        '이 Google 계정은 다른 Firebase 계정에 연결되어 있습니다. 계정을 병합하지 않았습니다.',
+      'network-request-failed' => '네트워크 연결을 확인한 후 다시 시도해 주세요.',
+      'operation-not-allowed' => '아직 Google 로그인이 활성화되지 않았습니다.',
+      _ => 'Google로 로그인하지 못했습니다. 다시 시도해 주세요.',
+    };
+    return _strings.text(english: english, korean: korean);
   }
 
   String _authErrorMessage(FirebaseAuthException error) {
@@ -812,6 +1062,98 @@ class _AuthScreenState extends State<AuthScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
+}
+
+class _GoogleContinueButton extends StatelessWidget {
+  const _GoogleContinueButton({required this.busy, required this.onPressed});
+
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      key: const ValueKey('continue-with-google'),
+      onPressed: busy ? null : onPressed,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF1F1F1F),
+        side: const BorderSide(color: Color(0xFF747775)),
+        minimumSize: const Size.fromHeight(52),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+      child: busy
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CustomPaint(painter: _GoogleMarkPainter()),
+                ),
+                const SizedBox(width: 12),
+                const Flexible(
+                  child: Text(
+                    'Continue with Google',
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _GoogleMarkPainter extends CustomPainter {
+  const _GoogleMarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width * 0.39;
+    final bounds = Rect.fromCircle(center: center, radius: radius);
+    const strokeWidth = 3.2;
+    const colors = [
+      Color(0xFFEA4335),
+      Color(0xFFFBBC05),
+      Color(0xFF34A853),
+      Color(0xFF4285F4),
+    ];
+    for (var index = 0; index < colors.length; index++) {
+      final paint = Paint()
+        ..color = colors[index]
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.butt;
+      canvas.drawArc(
+        bounds,
+        -1.570796 + index * 1.570796,
+        1.570796,
+        false,
+        paint,
+      );
+    }
+    final bar = Paint()..color = colors.first;
+    canvas.drawRect(
+      Rect.fromLTWH(
+        center.dx - 0.2,
+        center.dy - strokeWidth / 2,
+        radius + 1,
+        strokeWidth,
+      ),
+      bar,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _GoogleMarkPainter oldDelegate) => false;
 }
 
 class _ModeSelector extends StatelessWidget {

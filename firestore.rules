@@ -8,8 +8,24 @@ service cloud.firestore {
         && request.auth.token.get('email_verified', false) == true;
     }
 
+    function validRequiredProfileText(value) {
+      let spaces = '[\\x{0009}-\\x{000D}\\x{0085}\\x{FEFF}\\p{Z}]';
+      return value is string && value.size() > 0
+        && !value.matches('(?s)' + spaces + '*');
+    }
+
+    function completeUserProfile(profile) {
+      return profile is map
+        && profile.role in ['student', 'employer']
+        && validRequiredProfileText(profile.get('fullName', null))
+        && (profile.role != 'employer'
+          || validRequiredProfileText(profile.get('businessName', null)));
+    }
+
     function canUseProtectedFeatures() {
-      return hasVerifiedEmail();
+      let profilePath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return hasVerifiedEmail() && exists(profilePath)
+        && completeUserProfile(get(profilePath).data);
     }
 
     function matchesJobInstanceIfRecorded(application, job) {
@@ -250,7 +266,7 @@ service cloud.firestore {
       allow read: if request.auth != null
                   && request.auth.uid == userId;
 
-      // Users can create their profile with a valid role.
+      // New profiles must include every role-specific required field.
       allow create: if request.auth != null
                     && request.auth.uid == userId
                     && request.resource.data.keys().hasOnly([
@@ -259,9 +275,7 @@ service cloud.firestore {
                     && (!('email' in request.resource.data)
                       || request.resource.data.email == request.auth.token.get('email', null)
                         && request.resource.data.email is string)
-                    && request.resource.data.role in [
-                      'student', 'employer'
-                    ];
+                    && completeUserProfile(request.resource.data);
 
       // Users cannot change their registered role.
       allow update: if request.auth != null
@@ -277,7 +291,12 @@ service cloud.firestore {
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                       'fullName', 'email', 'businessName', 'companyName',
                       'contactInfo', 'visaStatus', 'languages'
-                    ]);
+                    ])
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['fullName'])
+                      || validRequiredProfileText(request.resource.data.get('fullName', null)))
+                    && (resource.data.role != 'employer'
+                      || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['businessName'])
+                      || validRequiredProfileText(request.resource.data.get('businessName', null)));
 
       // Profile deletion is not permitted.
       allow delete: if false;

@@ -1,0 +1,3 @@
+#include "Release.xcconfig"
+#include? "../Firebase/production/GoogleSignIn.xcconfig"
+PALLIJOB_ENV = production

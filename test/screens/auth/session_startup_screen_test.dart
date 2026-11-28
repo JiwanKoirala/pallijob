@@ -227,6 +227,109 @@ void main() {
     expect(find.byType(StudentDashboardScreen), findsNothing);
   });
 
+  for (final entry in [
+    ({'role': 'student', 'fullName': '\u0085\u3000'}, 'Student'),
+    (
+      {'role': 'employer', 'fullName': 'Employer', 'businessName': 42},
+      'Employer',
+    ),
+  ]) {
+    testWidgets(
+      'legacy ${entry.$2} cannot skip repair by restarting or opening a URL',
+      (tester) async {
+        const uid = 'legacy-user';
+        final profile = Map<String, Object>.of(entry.$1);
+        Widget app() => _session(
+          authChanges: () async => Stream.value(uid),
+          loadRole: (loadedUid) async {
+            expect(loadedUid, uid);
+            return sessionDestinationForProfile(profile);
+          },
+        );
+
+        await tester.pumpWidget(app());
+        await tester.pumpAndSettle();
+        expect(find.byType(AuthScreen), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+
+        final dispatcher = tester.binding.platformDispatcher;
+        dispatcher.defaultRouteNameTestValue = '/dashboard';
+        addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+        await tester.pumpWidget(app());
+        expect(
+          tester.takeException(),
+          contains('Could not navigate to initial route'),
+        );
+        dispatcher.clearDefaultRouteNameTestValue();
+        await tester.pumpAndSettle();
+
+        final form = tester.widget<AuthScreen>(find.byType(AuthScreen));
+        expect(form.role, entry.$2);
+        expect(form.profileSetupUid, uid);
+        expect(form.profileRoleLocked, isTrue);
+        expect(
+          find.byKey(const ValueKey('profile-role-student')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('profile-role-employer')),
+          findsNothing,
+        );
+        expect(find.byType(StudentDashboardScreen), findsNothing);
+        expect(find.byType(EmployerDashboardScreen), findsNothing);
+
+        // Model the server profile after a successful repair write.
+        profile['fullName'] = 'Legacy User';
+        if (entry.$2 == 'Employer') profile['businessName'] = 'Legacy Business';
+        form.onAuthenticated!(uid, profile['role']! as String);
+        await tester.pumpAndSettle();
+        expect(find.byType(AuthScreen), findsNothing);
+        expect(
+          find.byType(
+            entry.$2 == 'Student'
+                ? StudentDashboardScreen
+                : EmployerDashboardScreen,
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
+  test('classifies missing, complete, and unsupported profiles', () {
+    expect(
+      sessionDestinationForProfile(null),
+      SessionDestination.completeProfile,
+    );
+    expect(
+      sessionDestinationForProfile({'role': 'student'}),
+      SessionDestination.completeStudentProfile,
+    );
+    expect(
+      sessionDestinationForProfile({
+        'role': 'employer',
+        'fullName': 'Employer',
+      }),
+      SessionDestination.completeEmployerProfile,
+    );
+    expect(
+      sessionDestinationForProfile({'role': 'student', 'fullName': '학생'}),
+      SessionDestination.student,
+    );
+    expect(
+      sessionDestinationForProfile({
+        'role': 'employer',
+        'fullName': 'Employer',
+        'businessName': '회사',
+      }),
+      SessionDestination.employer,
+    );
+    expect(
+      sessionDestinationForProfile({'role': 'admin', 'fullName': 'Admin'}),
+      isNull,
+    );
+  });
+
   testWidgets('a direct URL while signed out falls back to the login entry', (
     tester,
   ) async {

@@ -139,12 +139,43 @@ android {
         }
     }
 
+    flavorDimensions += "environment"
+    productFlavors {
+        create("staging") {
+            dimension = "environment"
+            applicationIdSuffix = ".staging"
+        }
+        create("production") {
+            dimension = "environment"
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release")
         }
     }
 
+}
+
+androidComponents {
+    onVariants { variant ->
+        val environment = variant.productFlavors.single { it.first == "environment" }.second
+        val capitalized = variant.name.replaceFirstChar { it.uppercaseChar() }
+        val dartDefines = providers.gradleProperty("dart-defines")
+        val validation = tasks.register<Exec>("validate${capitalized}FirebaseConfiguration") {
+            commandLine(
+                "python3", rootProject.file("../tool/firebase_native.py"),
+                "validate", "android", environment, "--dart-defines=${dartDefines.orNull.orEmpty()}",
+                "--application-id=${variant.applicationId.get()}",
+            )
+        }
+        tasks.matching {
+            it.name == "pre${capitalized}Build" || it.name == "process${capitalized}GoogleServices"
+        }.configureEach {
+            dependsOn(validation)
+        }
+    }
 }
 
 dependencies {

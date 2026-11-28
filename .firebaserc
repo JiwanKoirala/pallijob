@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "pallijob-1"
+    "staging": "pallijob-staging-34849",
+    "production": "pallijob-1"
   }
 }

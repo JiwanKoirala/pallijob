@@ -57,6 +57,44 @@ Future<void> showAccountRecovery(
   );
 }
 
+Future<void> showSignInEmailManagement(
+  BuildContext context, {
+  required bool isEmployer,
+}) async {
+  final strings = RoleAwareStrings(isEmployer: isEmployer);
+  final user = FirebaseAuth.instance.currentUser;
+  if (user?.providerData.any((provider) => provider.providerId == 'password') ==
+      true) {
+    await showAccountRecovery(
+      context,
+      isEmployer: isEmployer,
+      correctEmail: true,
+      initialEmail: user?.email ?? '',
+    );
+    return;
+  }
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(
+        strings.text(english: 'Manage sign-in email', korean: '로그인 이메일 관리'),
+      ),
+      content: Text(
+        strings.text(
+          english: 'This account signs in with Google. Manage its email address in your Google Account settings.',
+          korean: '이 계정은 Google로 로그인합니다. Google 계정 설정에서 이메일 주소를 관리해 주세요.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(strings.text(english: 'Close', korean: '닫기')),
+        ),
+      ],
+    ),
+  );
+}
+
 class AccountRecoveryDialog extends StatefulWidget {
   const AccountRecoveryDialog({
     super.key,

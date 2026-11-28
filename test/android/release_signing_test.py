@@ -1,6 +1,8 @@
 """Exercise the Gradle signing policy in a disposable, synthetic-only checkout."""
 
 import argparse
+import base64
+import json
 import hashlib
 import os
 from pathlib import Path
@@ -35,7 +37,10 @@ def copy_checkout(destination):
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT,
     ).decode().split("\0")
-    for name in sorted((set(names) | set(LOCAL_BUILD_FILES)) - {""}):
+    tracked_deletions = set(subprocess.check_output(
+        ["git", "ls-files", "-z", "--deleted"], cwd=ROOT,
+    ).decode().split("\0"))
+    for name in sorted((set(names) - tracked_deletions) | set(LOCAL_BUILD_FILES)):
         source = ROOT / name
         assert source.is_file(), f"Missing {name}. Run flutter pub get and prepare Android first."
         target = destination / name
@@ -63,8 +68,8 @@ def issue_test_certificate(directory, store, alias, subject, credentials):
 
 
 def verify_artifacts(checkout, apksigner, approved):
-    apks = sorted((checkout / "build/app/outputs/apk/release").glob("*.apk"))
-    bundles = sorted((checkout / "build/app/outputs/bundle/release").glob("*.aab"))
+    apks = sorted((checkout / "build/app/outputs/apk/production/release").glob("*.apk"))
+    bundles = sorted((checkout / "build/app/outputs/bundle/productionRelease").glob("*.aab"))
     assert apks and bundles, "No synthetic release APK or bundle was built"
     for apk in apks:
         report = run([apksigner, "verify", "--print-certs", str(apk)], checkout)
@@ -115,11 +120,13 @@ def main():
                 encoding="utf-8",
             )
 
-        def gradle(label, tasks, fingerprint=None, error=None, dry_run=True, offline=True):
+        def gradle(label, tasks, fingerprint=None, error=None, dry_run=True, offline=True, dart_defines=None):
             test_env = dict(env)
             if fingerprint is not None:
                 test_env[APPROVAL] = fingerprint
             args = ["./gradlew", "--console=plain", "-Ptarget-platform=android-arm64", *tasks]
+            if dart_defines:
+                args.append(f"-Pdart-defines={dart_defines}")
             if offline:
                 args.append("--offline")
             if dry_run:
@@ -138,38 +145,49 @@ def main():
                 )
             print(f"PASS {label}", flush=True)
 
-        gradle("debug tasks without release configuration", [":app:assembleDebug"])
-        gradle("release without signing configuration", [":app:assembleRelease"],
+        gradle("debug tasks without release configuration", [":app:assembleProductionDebug"])
+        gradle("release without signing configuration", [":app:assembleProductionRelease"],
                error="Release signing requires a readable keystore")
         configure()
-        gradle("release APK without approved fingerprint", [":app:packageRelease"],
+        gradle("release APK without approved fingerprint", [":app:packageProductionRelease"],
                error="Set PALLIJOB_APPROVED_ANDROID_SIGNER_SHA256")
-        gradle("malformed approved fingerprint", [":app:assembleRelease"], "invalid",
+        gradle("malformed approved fingerprint", [":app:assembleProductionRelease"], "invalid",
                "must be 32 SHA-256 bytes")
-        gradle("unapproved signer through the bundle signing task", [":app:signReleaseBundle"], "0" * 64,
+        gradle("unapproved signer through the bundle signing task", [":app:signProductionReleaseBundle"], "0" * 64,
                "does not match the approved SHA-256 fingerprint")
         configure(debug, "androiddebugkey")
-        gradle("standard debug signing configuration", [":app:packageRelease"], debug_approval,
+        gradle("standard debug signing configuration", [":app:packageProductionRelease"], debug_approval,
                "Android debug signing configuration")
         configure(renamed_debug)
-        gradle("debug certificate under a different filename and alias", [":app:bundleRelease"],
+        gradle("debug certificate under a different filename and alias", [":app:bundleProductionRelease"],
                renamed_approval, "Android debug signing certificate")
         configure(alias="no-such-key")
-        gradle("incorrect release alias", [":app:assembleRelease"], approved, "Cannot load the release signing key")
+        gradle("incorrect release alias", [":app:assembleProductionRelease"], approved, "Cannot load the release signing key")
         configure(store_password=secrets.token_hex(16))
-        gradle("incorrect keystore password", [":app:assembleRelease"], approved, "Cannot load the release signing key")
+        gradle("incorrect keystore password", [":app:assembleProductionRelease"], approved, "Cannot load the release signing key")
         configure(key_password=secrets.token_hex(16))
-        gradle("incorrect private key password", [":app:bundleRelease"], approved, "Cannot load the release signing key")
+        gradle("incorrect private key password", [":app:bundleProductionRelease"], approved, "Cannot load the release signing key")
         configure(store=checkout / "missing.jks")
-        gradle("missing keystore file", [":app:bundleRelease"], approved, "Release signing requires a readable keystore")
+        gradle("missing keystore file", [":app:bundleProductionRelease"], approved, "Release signing requires a readable keystore")
         configure()
         colon_approval = ":".join(re.findall("..", approved.upper()))
-        gradle("approved compact fingerprint on direct APK packaging", [":app:packageRelease"], approved)
-        gradle("approved colon-separated fingerprint on bundle packaging", [":app:bundleRelease"], colon_approval)
+        gradle("approved compact fingerprint on direct APK packaging", [":app:packageProductionRelease"], approved)
+        gradle("approved colon-separated fingerprint on bundle packaging", [":app:bundleProductionRelease"], colon_approval)
         if options.apksigner:
             print("Running disposable synthetic APK and App Bundle build", flush=True)
+            firebase_config = json.loads(
+                (checkout / "android/app/src/production/google-services.json").read_text()
+            )
+            app_id, = [
+                client["client_info"]["mobilesdk_app_id"] for client in firebase_config["client"]
+                if client["client_info"]["android_client_info"]["package_name"] == "com.pallijob.pallijob"
+            ]
+            dart_defines = ",".join(base64.b64encode(value.encode()).decode() for value in [
+                "PALLIJOB_ENV=production", f"PALLIJOB_FIREBASE_APP_ID={app_id}",
+            ])
             gradle("assemble and bundle with a synthetic approved signer",
-                   [":app:assembleRelease", ":app:bundleRelease"], approved,
+                   [":app:assembleProductionRelease", ":app:bundleProductionRelease"], approved,
+                   dart_defines=dart_defines,
                    dry_run=False, offline=False)
             verify_artifacts(checkout, options.apksigner, approved)
 

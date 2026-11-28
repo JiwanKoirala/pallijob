@@ -11,11 +11,19 @@ import 'package:pallijob/theme/ocean_blue.dart';
 import 'account_recovery.dart';
 import 'auth_screen.dart';
 import 'email_verification_screen.dart';
+import 'google_auth_service.dart';
+import 'profile_requirements.dart';
 import 'welcome_screen.dart';
 
 const _sessionTimeout = Duration(seconds: 15);
 
-enum SessionDestination { student, employer, completeProfile }
+enum SessionDestination {
+  student,
+  employer,
+  completeProfile,
+  completeStudentProfile,
+  completeEmployerProfile,
+}
 
 enum _Verification { checking, verified, unverified, unavailable }
 
@@ -65,7 +73,13 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
   String? _syncedEmail;
   bool get _hasRole =>
       _destination == SessionDestination.student ||
-      _destination == SessionDestination.employer;
+      _destination == SessionDestination.employer ||
+      _destination == SessionDestination.completeStudentProfile ||
+      _destination == SessionDestination.completeEmployerProfile;
+
+  bool get _isEmployer =>
+      _destination == SessionDestination.employer ||
+      _destination == SessionDestination.completeEmployerProfile;
 
   @override
   void initState() {
@@ -120,8 +134,10 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
   Future<void> _restore(String? uid) async {
     final loginRole = uid == null
         ? switch (_destination) {
-            SessionDestination.student => 'Student',
-            SessionDestination.employer => 'Employer',
+            SessionDestination.student ||
+            SessionDestination.completeStudentProfile => 'Student',
+            SessionDestination.employer ||
+            SessionDestination.completeEmployerProfile => 'Employer',
             _ => _loginRole,
           }
         : null;
@@ -164,12 +180,10 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
     if (_hasRole) _checkEmailVerification(uid);
   }
 
-  void _onAuthenticated(String uid, String role) => _openSession(
-    uid,
-    role == 'student'
-        ? SessionDestination.student
-        : SessionDestination.employer,
-  );
+  void _onAuthenticated(String uid, String role) {
+    // Reload persisted profile state so a callback cannot skip onboarding.
+    _restore(uid);
+  }
 
   Future<void> _signOutOfProfile(String uid) async {
     await widget.signOut(uid);
@@ -320,13 +334,13 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
   @override
   Widget build(BuildContext context) {
     final uid = _activeUid;
-    final canOpenDashboard =
+    final canEnterVerifiedSession =
         _hasRole && _verification == _Verification.verified;
     return MaterialApp(
       // Discard the entire route stack on logout or account changes.
       key: ValueKey((
         _navigationVersion,
-        canOpenDashboard,
+        canEnterVerifiedSession,
         _destination,
         _destination == null ? null : _activeUid,
       )),
@@ -366,7 +380,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
               ),
             ),
           ),
-        _ when _hasRole && !canOpenDashboard => Builder(
+        _ when _hasRole && !canEnterVerifiedSession => Builder(
           builder: (screenContext) => EmailVerificationScreen(
             resend: () =>
                 _userForVerification(uid!)
@@ -376,7 +390,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
             signOut: () => _signOutOfProfile(uid!),
             correctEmail: () => showAccountRecovery(
               screenContext,
-              isEmployer: _destination == SessionDestination.employer,
+              isEmployer: _isEmployer,
               correctEmail: true,
             ),
           ),
@@ -386,6 +400,20 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
         ),
         SessionDestination.employer => const EmployerDashboardScreen(
           sessionManaged: true,
+        ),
+        SessionDestination.completeStudentProfile => AuthScreen(
+          role: 'Student',
+          profileSetupUid: uid,
+          profileRoleLocked: true,
+          onAuthenticated: _onAuthenticated,
+          onProfileSignOut: _signOutOfProfile,
+        ),
+        SessionDestination.completeEmployerProfile => AuthScreen(
+          role: 'Employer',
+          profileSetupUid: uid,
+          profileRoleLocked: true,
+          onAuthenticated: _onAuthenticated,
+          onProfileSignOut: _signOutOfProfile,
         ),
         _ when _loading => const Scaffold(
           body: Center(
@@ -444,8 +472,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
 }
 
 Future<void> _signOut(String uid) async {
-  final auth = FirebaseAuth.instance;
-  if (auth.currentUser?.uid == uid) await auth.signOut();
+  await signOutPalliJob(expectedUid: uid);
 }
 
 Future<Stream<String?>> _authChanges() async {
@@ -464,11 +491,13 @@ Future<bool> _validateSession(String uid) async {
     final token = await user.getIdToken().timeout(_sessionTimeout);
     if (auth.currentUser?.uid != uid) return false;
     if (token != null) return true;
-    await auth.signOut();
+    await signOutPalliJob(expectedUid: uid);
     return false;
   } on FirebaseAuthException catch (error) {
     if (!_invalidSession(error)) rethrow;
-    if (auth.currentUser?.uid == uid) await auth.signOut();
+    if (auth.currentUser?.uid == uid) {
+      await signOutPalliJob(expectedUid: uid);
+    }
     return false;
   }
 }
@@ -484,16 +513,27 @@ Future<SessionDestination?> _loadRole(String uid) async {
       .timeout(_sessionTimeout);
   if (auth.currentUser?.uid != uid) return null;
 
-  if (!profile.exists) return SessionDestination.completeProfile;
-  switch (profile.data()?['role']) {
-    case 'student':
-      return SessionDestination.student;
-    case 'employer':
-      return SessionDestination.employer;
-  }
+  final destination = sessionDestinationForProfile(profile.data());
+  if (destination != null) return destination;
 
   // The existing login flow rejects profiles without a supported role.
-  await auth.signOut();
+  await signOutPalliJob(expectedUid: uid);
+  return null;
+}
+
+SessionDestination? sessionDestinationForProfile(Map<String, dynamic>? data) {
+  if (data == null) return SessionDestination.completeProfile;
+  switch (data['role']) {
+    case 'student':
+      return completeUserProfile(data)
+          ? SessionDestination.student
+          : SessionDestination.completeStudentProfile;
+    case 'employer':
+      return completeUserProfile(data)
+          ? SessionDestination.employer
+          : SessionDestination.completeEmployerProfile;
+  }
+
   return null;
 }
 

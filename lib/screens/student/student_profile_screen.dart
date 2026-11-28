@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/account_recovery.dart';
+import 'package:pallijob/screens/auth/google_account_link.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'cv/student_cv_screen.dart';
@@ -12,12 +13,14 @@ class StudentProfile {
     required this.email,
     required this.visaStatus,
     required this.languages,
+    this.googleLinked = false,
   });
 
   final String? fullName;
   final String? email;
   final String visaStatus;
   final List<String> languages;
+  final bool googleLinked;
 }
 
 abstract interface class StudentProfileService {
@@ -69,6 +72,9 @@ class FirestoreStudentProfileService implements StudentProfileService {
                 .where((value) => value.isNotEmpty)
                 .toList()
           : const [],
+      googleLinked: user.providerData.any(
+        (provider) => provider.providerId == 'google.com',
+      ),
     );
   }
 
@@ -203,6 +209,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
         _profile = StudentProfile(
           fullName: _profile?.fullName,
           email: _profile?.email,
+          googleLinked: _profile?.googleLinked ?? false,
           visaStatus: _visaStatusController.text.trim(),
           languages: languages,
         );
@@ -233,11 +240,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
         actions: [
           IconButton(
             tooltip: 'Change sign-in email',
-            onPressed: () => showAccountRecovery(
-              context,
-              isEmployer: false,
-              correctEmail: true,
-            ),
+            onPressed: () =>
+                showSignInEmailManagement(context, isEmployer: false),
             icon: const Icon(Icons.alternate_email),
           ),
         ],
@@ -284,6 +288,26 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                 _sectionHeading(context, 'Account Information'),
                 const SizedBox(height: 8),
                 _accountCard(context, profile),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  key: const ValueKey('student-google-link'),
+                  onPressed: profile.googleLinked
+                      ? null
+                      : () => showGoogleAccountLinkDialog(
+                          context,
+                          isEmployer: false,
+                        ),
+                  icon: Icon(
+                    profile.googleLinked
+                        ? Icons.verified_outlined
+                        : Icons.link_rounded,
+                  ),
+                  label: Text(
+                    profile.googleLinked
+                        ? 'Google connected'
+                        : 'Connect Google',
+                  ),
+                ),
                 const SizedBox(height: 16),
                 _sectionHeading(context, 'Personal Details'),
                 const SizedBox(height: 8),
