@@ -23,7 +23,7 @@ Flutter handles the Android, iOS, and web interfaces. Firebase Authentication ma
 | `firestore.rules`, `firestore.indexes.json` | Database access and indexes |
 | `firebase.emulator.json`, `firebase.test.json` | Separate development and rules-test emulator configurations |
 | `test/` | Flutter and Firestore rules tests |
-| `tool/build_hosting_web.mjs` | Versioned production web build |
+| `tool/build_hosting_web.mjs` | Versioned staging or production web build |
 | `docs/SECURITY_HARDENING.md`, `docs/OPERATOR_RUNBOOK.md` | Security rollout, recovery, moderation, and incident procedures |
 
 ## Run locally
@@ -43,6 +43,8 @@ flutter run -d chrome --web-port=7357 --dart-define=PALLIJOB_USE_EMULATORS=true
 ```
 
 Use the same localhost origin and port between test sessions. Create synthetic accounts in the app. Follow verification links from the Auth emulator output or UI. The app's explicit emulator switch is available for debug web builds. The Hosting emulator alone serves files and leaves the app's Auth and Firestore endpoints configured as built. Builds without the switch use the repository's normal Firebase configuration.
+
+For staging and production builds, see [Firebase environments](docs/FIREBASE_ENVIRONMENTS.md).
 
 ## Run tests
 
