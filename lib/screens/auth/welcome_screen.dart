@@ -1,9 +1,47 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/auth_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
-class WelcomeScreen extends StatelessWidget {
-  const WelcomeScreen({super.key});
+class WelcomeScreen extends StatefulWidget {
+  const WelcomeScreen({
+    super.key,
+    this.onAuthenticated,
+    this.onAuthRouteChanged,
+    this.profileSetupUid,
+    this.onProfileSignOut,
+  });
+
+  final void Function(String uid, String role)? onAuthenticated;
+  final ValueChanged<bool>? onAuthRouteChanged;
+  final String? profileSetupUid;
+  final Future<void> Function(String uid)? onProfileSignOut;
+
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  bool _signingOut = false;
+
+  Future<void> _signOutOfProfile() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await widget.onProfileSignOut!(widget.profileSetupUid!);
+    } on Exception {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not sign out. Please try again. / 로그아웃하지 못했습니다. 다시 시도해 주세요.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,8 +90,9 @@ class WelcomeScreen extends StatelessWidget {
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton.icon(
-                            onPressed: () =>
-                                _openAuth(context, role: 'Student'),
+                            onPressed: _signingOut
+                                ? null
+                                : () => _openAuth(context, role: 'Student'),
                             icon: const Icon(Icons.school_outlined),
                             label: const Text('Continue as Student'),
                             style: FilledButton.styleFrom(
@@ -73,8 +112,9 @@ class WelcomeScreen extends StatelessWidget {
                         SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
-                            onPressed: () =>
-                                _openAuth(context, role: 'Employer'),
+                            onPressed: _signingOut
+                                ? null
+                                : () => _openAuth(context, role: 'Employer'),
                             icon: const Icon(Icons.business_outlined),
                             label: const Text('고용주로 계속하기'),
                             style: OutlinedButton.styleFrom(
@@ -90,6 +130,15 @@ class WelcomeScreen extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (widget.profileSetupUid != null &&
+                            widget.onProfileSignOut != null) ...[
+                          const SizedBox(height: 14),
+                          TextButton.icon(
+                            onPressed: _signingOut ? null : _signOutOfProfile,
+                            icon: const Icon(Icons.logout_rounded),
+                            label: const Text('Sign out / 로그아웃'),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -102,9 +151,20 @@ class WelcomeScreen extends StatelessWidget {
     );
   }
 
-  void _openAuth(BuildContext context, {required String role}) {
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => AuthScreen(role: role)));
+  Future<void> _openAuth(BuildContext context, {required String role}) async {
+    widget.onAuthRouteChanged?.call(true);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AuthScreen(
+          role: role,
+          startWithLogin: widget.onAuthenticated != null || kIsWeb,
+          onAuthenticated: widget.onAuthenticated,
+          profileSetupUid: widget.profileSetupUid,
+          onProfileSignOut: widget.onProfileSignOut,
+        ),
+      ),
+    );
+    if (context.mounted) widget.onAuthRouteChanged?.call(false);
   }
 }
 

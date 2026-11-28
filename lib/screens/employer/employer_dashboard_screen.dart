@@ -16,10 +16,12 @@ class EmployerDashboardScreen extends StatelessWidget {
     super.key,
     this.applicationsService,
     this.notificationsService,
+    this.sessionManaged = false,
   });
 
   final EmployerApplicationsService? applicationsService;
   final InAppNotificationsService? notificationsService;
+  final bool sessionManaged;
 
   static const _modules = [
     _DashboardModule(
@@ -165,7 +167,7 @@ class EmployerDashboardScreen extends StatelessWidget {
       return;
     }
 
-    if (!context.mounted) return;
+    if (!context.mounted || sessionManaged) return;
     Navigator.of(context).pushAndRemoveUntil<void>(
       MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
       (_) => false,

@@ -19,12 +19,14 @@ class StudentDashboardScreen extends StatefulWidget {
   const StudentDashboardScreen({
     super.key,
     this.notificationsService,
+    this.sessionManaged = false,
     this.communityService = const FirestoreCommunityService(),
     this.latestJobsStream,
     this.signOut,
   });
 
   final InAppNotificationsService? notificationsService;
+  final bool sessionManaged;
   final CommunityService communityService;
   final Stream<List<StudentJobListing>>? latestJobsStream;
   final Future<void> Function()? signOut;
@@ -260,7 +262,7 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
       return;
     }
 
-    if (!mounted) return;
+    if (!mounted || widget.sessionManaged) return;
     Navigator.of(context).pushAndRemoveUntil<void>(
       MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
       (_) => false,
