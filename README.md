@@ -16,6 +16,25 @@ For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
 
+## Build and release Firebase Hosting
+
+Run the release build from the repository root with Flutter and Node.js available.
+
+```sh
+node tool/build_hosting_web.mjs
+firebase emulators:start --only hosting --project demo-pallijob-hosting
+```
+
+The release build writes `build/web` with a generated version on the bootstrap and Dart entry-point URLs. Hosting revalidates files, including HTML, app assets, and the Flutter service-worker script. The Flutter worker retires existing Flutter caching workers when they update. Firebase Auth continues to use the site's existing browser storage. Keep the same production origin for returning users.
+
+Check the local build in a fresh browser profile and in a profile that previously loaded an older build. Verify the root URL and refresh a nested URL. The Hosting emulator serves the frontend with its configured Firebase project. Use only an approved test account if testing against that project.
+
+After approval, deploy the tested artifact to Hosting only.
+
+```sh
+firebase deploy --only hosting --project pallijob-1
+```
+
 ## Student Community moderation runbook
 
 Confirm who will review reports, how often they will check the queue, and how long they will retain report notes and hidden content before enabling Community for students. Use existing, authorized project IAM access and confirm the project and database before changing data. Report reasons, notes, and reporter UIDs are private operational data. Keep them out of screenshots, exports, and public messages. There is no in-app moderator role or scheduled review. [Firestore IAM](https://firebase.google.com/docs/firestore/security/iam)
