@@ -8,6 +8,7 @@ import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/screens/chat/application_chat_screen.dart';
 import 'package:pallijob/screens/employer/employer_applications_screen.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
+import 'package:pallijob/screens/employer/employer_messages_screen.dart';
 
 import '../../support/fake_application_chat_service.dart';
 
@@ -534,6 +535,123 @@ void main() {
     expect(find.text('고용주 계정만 접수된 지원서를 확인할 수 있습니다.'), findsOneWidget);
   });
 
+  testWidgets('dashboard Messages card opens the chat inbox', (tester) async {
+    final pending = Completer<List<EmployerApplication>>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EmployerDashboardScreen(
+          applicationsService: _FakeEmployerApplicationsService(pending.future),
+        ),
+      ),
+    );
+
+    final description = find.text('학생과 주고받은 메시지를 확인합니다');
+    await tester.ensureVisible(description);
+    await tester.tap(description);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.bySemanticsLabel('대화 목록을 불러오는 중'), findsOneWidget);
+
+    pending.complete([employerApplication]);
+    await tester.pumpAndSettle();
+    expect(find.text('아직 이용할 수 있는 대화가 없습니다.'), findsOneWidget);
+  });
+
+  testWidgets(
+    'populated inbox opens the selected chat and preserves its history',
+    (tester) async {
+      final applications = [
+        for (final (id, title, name) in [
+          ('1', 'Cafe Assistant', 'Minji'),
+          ('2', 'Library Assistant', 'Jisoo'),
+        ])
+          EmployerApplication(
+            id: 'job-${id}_student-$id',
+            jobId: 'job-$id',
+            jobTitle: title,
+            applicantId: 'student-$id',
+            applicantName: name,
+            status: 'pending',
+            dateApplied: null,
+            jobUnavailable: false,
+            canChat: true,
+          ),
+      ];
+      final chat = _InboxChatService({
+        for (final application in applications)
+          application.id: ChatConversation(
+            applicationId: application.id,
+            jobTitle: application.jobTitle,
+            studentId: application.applicantId,
+            employerId: 'employer-1',
+            currentUserId: 'employer-1',
+            currentRole: ChatParticipantRole.employer,
+          ),
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EmployerMessagesScreen(
+            applicationsService: _FakeEmployerApplicationsService(
+              Future.value([
+                ...applications,
+                const EmployerApplication(
+                  id: 'job-deleted_student-3',
+                  jobId: 'job-deleted',
+                  jobTitle: 'Deleted job',
+                  applicantId: 'student-3',
+                  applicantName: 'Hidden applicant',
+                  status: 'pending',
+                  dateApplied: null,
+                  jobUnavailable: true,
+                ),
+              ]),
+            ),
+            chatService: chat,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ListTile), findsNWidgets(2));
+      expect(find.text('Hidden applicant'), findsNothing);
+      expect(find.text('Deleted job'), findsNothing);
+      await tester.tap(find.text('Jisoo'));
+      await tester.pumpAndSettle();
+      final selected = tester.widget<ApplicationChatScreen>(
+        find.byType(ApplicationChatScreen),
+      );
+      expect(selected.applicationId, applications.last.id);
+      expect(selected.uiRole, ChatParticipantRole.employer);
+      expect(chat.loaded, [applications.last.id]);
+
+      await tester.enterText(
+        find.byType(TextField),
+        'Can you start on Monday?',
+      );
+      await tester.tap(find.byTooltip('메시지 보내기'));
+      await tester.pumpAndSettle();
+      expect(chat.sent, [(applications.last.id, 'Can you start on Monday?')]);
+
+      await tester.tap(find.byTooltip('뒤로'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Minji'));
+      await tester.pumpAndSettle();
+      expect(find.text('Can you start on Monday?'), findsNothing);
+      expect(chat.loaded.last, applications.first.id);
+
+      await tester.tap(find.byTooltip('뒤로'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Jisoo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Can you start on Monday?'), findsOneWidget);
+      expect(chat.loaded, [
+        applications.last.id,
+        applications.first.id,
+        applications.last.id,
+      ]);
+    },
+  );
+
   testWidgets('dashboard View Applications card opens the screen', (
     tester,
   ) async {
@@ -666,5 +784,39 @@ class _FakeEmployerApplicationsService implements EmployerApplicationsService {
   ) async {
     decisions.add((applicationId, decision));
     await onUpdate?.call(applicationId, decision);
+  }
+}
+
+class _InboxChatService implements ApplicationChatService {
+  _InboxChatService(this.conversations);
+
+  final Map<String, ChatConversation> conversations;
+  final Map<String, List<ChatMessage>> history = {};
+  final List<String> loaded = [];
+  final List<(String, String)> sent = [];
+
+  @override
+  Future<ChatConversation> loadConversation(String applicationId) async {
+    loaded.add(applicationId);
+    return conversations[applicationId]!;
+  }
+
+  @override
+  Stream<List<ChatMessage>> watchMessages(String applicationId) =>
+      Stream.value(List.of(history[applicationId] ?? const []));
+
+  @override
+  Future<void> sendMessage(String applicationId, String content) async {
+    final conversation = conversations[applicationId]!;
+    sent.add((applicationId, content));
+    (history[applicationId] ??= []).add(
+      ChatMessage(
+        id: 'message-${sent.length}',
+        senderId: conversation.employerId,
+        receiverId: conversation.studentId,
+        content: content,
+        timestamp: DateTime(2026, 11, 28),
+      ),
+    );
   }
 }

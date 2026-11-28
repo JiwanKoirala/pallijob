@@ -75,7 +75,7 @@ void main() {
         }
         expect(
           tester.widget<InkWell>(find.widgetWithText(InkWell, '메시지')).onTap,
-          isNull,
+          isNotNull,
         );
         expect(tester.takeException(), isNull);
       },

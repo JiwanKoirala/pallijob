@@ -9,6 +9,7 @@ import 'package:pallijob/screens/notifications/in_app_notification_service.dart'
 import 'package:pallijob/screens/notifications/in_app_notifications_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
+import 'employer_messages_screen.dart';
 import 'employer_presentation.dart';
 
 class EmployerDashboardScreen extends StatelessWidget {
@@ -51,7 +52,7 @@ class EmployerDashboardScreen extends StatelessWidget {
     _DashboardModule(
       action: _DashboardAction.messages,
       title: '메시지',
-      description: '대화 기능은 준비 중입니다',
+      description: '학생과 주고받은 메시지를 확인합니다',
       icon: Icons.chat_bubble_outline_rounded,
     ),
     _DashboardModule(
@@ -140,7 +141,16 @@ class EmployerDashboardScreen extends StatelessWidget {
                                   builder: (_) => const EmployerProfileScreen(),
                                 ),
                               ),
-                            _DashboardAction.messages => null,
+                            _DashboardAction.messages =>
+                              () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => EmployerMessagesScreen(
+                                    applicationsService:
+                                        applicationsService ??
+                                        const FirestoreEmployerApplicationsService(),
+                                  ),
+                                ),
+                              ),
                           },
                         ),
                         if (module != _modules.last) const SizedBox(height: 12),
