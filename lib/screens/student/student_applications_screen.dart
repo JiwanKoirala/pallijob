@@ -127,7 +127,7 @@ class FirestoreStudentApplicationsService
           employerId is String &&
           employerId.trim().isNotEmpty &&
           employerId != studentId &&
-          (!data.containsKey('employerId') || data['employerId'] == employerId),
+          matchesRecordedEmployer(data, jobData),
     );
   }
 

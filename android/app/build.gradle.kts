@@ -1,3 +1,13 @@
+import java.io.File
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.security.cert.X509Certificate
+import java.util.HexFormat
+import java.util.Locale
+import java.util.Properties
+import javax.naming.ldap.LdapName
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
@@ -5,6 +15,94 @@ plugins {
     // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val releaseSigningFile = rootProject.file("key.properties")
+val releaseSigning = Properties()
+val releaseSigningLoaded = try {
+    if (!releaseSigningFile.isFile) {
+        false
+    } else {
+        releaseSigningFile.inputStream().use(releaseSigning::load)
+        true
+    }
+} catch (_: Exception) {
+    false
+}
+
+val signingProperties = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val releaseSigningReady = releaseSigningLoaded &&
+    signingProperties.all { !releaseSigning.getProperty(it).isNullOrBlank() }
+val releaseKeystore = if (releaseSigningReady) {
+    rootProject.file(releaseSigning.getProperty("storeFile"))
+} else {
+    null
+}
+val approvedReleaseFingerprint = providers.environmentVariable("PALLIJOB_APPROVED_ANDROID_SIGNER_SHA256")
+
+fun verifyReleaseSigner(store: File?, signing: Properties, approvedFingerprint: String?) {
+    if (store == null || !store.isFile) {
+        throw GradleException("Release signing requires a readable keystore and all four properties in android/key.properties.")
+    }
+
+    val fingerprint = approvedFingerprint?.trim()
+    if (fingerprint.isNullOrEmpty()) {
+        throw GradleException("Set PALLIJOB_APPROVED_ANDROID_SIGNER_SHA256 to the independently approved release certificate fingerprint.")
+    }
+    if (!Regex("[a-fA-F0-9]{64}|(?:[a-fA-F0-9]{2}:){31}[a-fA-F0-9]{2}").matches(fingerprint)) {
+        throw GradleException("The approved Android release certificate fingerprint must be 32 SHA-256 bytes in hex, with optional colon separators.")
+    }
+
+    val alias = signing.getProperty("keyAlias")
+    if (alias.equals("androiddebugkey", ignoreCase = true) ||
+        store.name.equals("debug.keystore", ignoreCase = true) ||
+        store.canonicalFile.name.equals("debug.keystore", ignoreCase = true)
+    ) {
+        throw GradleException("An Android debug signing configuration cannot sign a release.")
+    }
+
+    val storePassword = signing.getProperty("storePassword").toCharArray()
+    val keyPassword = signing.getProperty("keyPassword").toCharArray()
+    val certificate = try {
+        val keystore = KeyStore.getInstance(store, storePassword)
+        if (keystore.getKey(alias, keyPassword) !is PrivateKey) {
+            throw IllegalArgumentException()
+        }
+        keystore.getCertificate(alias) as? X509Certificate ?: throw IllegalArgumentException()
+    } catch (_: Exception) {
+        throw GradleException("Cannot load the release signing key. Check the keystore, alias, and signing credentials.")
+    } finally {
+        storePassword.fill('\u0000')
+        keyPassword.fill('\u0000')
+    }
+
+    val subject = LdapName(certificate.subjectX500Principal.name)
+    if (subject.rdns.any {
+            it.toAttributes().get("CN")?.get()?.toString().equals("Android Debug", ignoreCase = true)
+        }
+    ) {
+        throw GradleException("An Android debug signing certificate cannot sign a release.")
+    }
+    val actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(certificate.encoded))
+    if (actual != fingerprint.replace(":", "").lowercase(Locale.ROOT)) {
+        throw GradleException("The release signing certificate does not match the approved SHA-256 fingerprint.")
+    }
+}
+
+val distributionTask = Regex("^(assemble|bundle|package|sign|validateSigning).*Release.*$")
+tasks.configureEach {
+    if (distributionTask.matches(name)) {
+        notCompatibleWithConfigurationCache("Release signing approval must be checked on every build.")
+    }
+}
+
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.project == project && distributionTask.matches(it.name) }) {
+        if (gradle.startParameter.isConfigurationCacheRequested) {
+            throw GradleException("Run the release build with --no-configuration-cache to validate its signer.")
+        }
+        verifyReleaseSigner(releaseKeystore, releaseSigning, approvedReleaseFingerprint.orNull)
+    }
 }
 
 android {
@@ -32,11 +130,18 @@ android {
         versionName = flutter.versionName
     }
 
+    if (releaseKeystore != null) {
+        signingConfigs.create("release") {
+            storeFile = releaseKeystore
+            storePassword = releaseSigning.getProperty("storePassword")
+            keyAlias = releaseSigning.getProperty("keyAlias")
+            keyPassword = releaseSigning.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

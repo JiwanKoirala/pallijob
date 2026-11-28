@@ -85,9 +85,7 @@ class FirestoreEmployerApplicationsService
         .collection('jobs')
         .where('employerId', isEqualTo: user.uid)
         .get();
-    final jobDataById = {
-      for (final job in jobs.docs) job.id: job.data(),
-    };
+    final jobDataById = {for (final job in jobs.docs) job.id: job.data()};
     final employerApplications = await firestore
         .collection('applications')
         .where('verifiedEmployerId', isEqualTo: user.uid)
@@ -139,8 +137,7 @@ class FirestoreEmployerApplicationsService
     final ownershipMatches =
         actualEmployerId != null &&
         instanceMatches &&
-        (!data.containsKey('employerId') ||
-            data['employerId'] == actualEmployerId);
+        matchesRecordedEmployer(data, jobData);
     final appliedAt = data['dateApplied'];
     return EmployerApplication(
       id: id,
@@ -216,8 +213,7 @@ class FirestoreEmployerApplicationsService
       );
       if (job.data()?['employerId'] != user.uid ||
           !matchesJobInstanceIfRecorded(data, job.data()) ||
-          (data.containsKey('employerId') &&
-              data['employerId'] != job.data()?['employerId'])) {
+          !matchesRecordedEmployer(data, job.data())) {
         throw const EmployerApplicationDecisionException(
           '내가 등록한 공고의 지원서만 처리할 수 있습니다.',
         );

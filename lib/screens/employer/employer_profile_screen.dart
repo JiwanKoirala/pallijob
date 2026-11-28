@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:pallijob/screens/auth/account_recovery.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'employer_presentation.dart';
@@ -206,7 +207,21 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: OceanBlue.background,
-      appBar: employerAppBar(context, '내 프로필'),
+      appBar: employerAppBar(
+        context,
+        '내 프로필',
+        actions: [
+          IconButton(
+            tooltip: '로그인 이메일 변경',
+            onPressed: () => showAccountRecovery(
+              context,
+              isEmployer: true,
+              correctEmail: true,
+            ),
+            icon: const Icon(Icons.alternate_email),
+          ),
+        ],
+      ),
       body: SafeArea(
         top: false,
         child: _isLoading

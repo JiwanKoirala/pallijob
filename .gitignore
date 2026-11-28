@@ -44,6 +44,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/.kotlin/
 
 # Widget Preview related
 .widget_preview/
@@ -56,6 +57,9 @@ app.*.map.json
 android/key.properties
 *.p8
 *.p12
+*.pfx
+*.pem
+/.aws/
 *.mobileprovision
 
 # Local Firebase CLI cache
@@ -64,6 +68,9 @@ android/key.properties
 # Local Firebase credentials
 serviceAccountKey.json
 **/service-account*.json
+**/*firebase-adminsdk*.json
+**/credentials.local.json
+**/credentials.tmp.json
 
 # Local VS Code settings
 .vscode/

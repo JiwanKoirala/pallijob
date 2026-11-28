@@ -3,10 +3,26 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function hasVerifiedEmail() {
+      return request.auth != null
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function canUseProtectedFeatures() {
+      return hasVerifiedEmail();
+    }
+
     function matchesJobInstanceIfRecorded(application, job) {
       return !('jobCreatedAt' in application)
         || (application.jobCreatedAt is timestamp
           && application.jobCreatedAt == job.createdAt);
+    }
+
+    function matchesRecordedEmployer(application, job) {
+      let employer = application.get('verifiedEmployerId', application.get('employerId', null));
+      return employer is string && employer.size() > 0
+        && employer == job.employerId
+        && application.get('employerId', employer) == employer;
     }
 
     function jobInstanceMatchesAfterWrite(application, jobPath) {
@@ -46,7 +62,7 @@ service cloud.firestore {
     }
 
     function isCommunityStudent() {
-      return request.auth != null
+      return canUseProtectedFeatures()
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student';
     }
 
@@ -237,6 +253,12 @@ service cloud.firestore {
       // Users can create their profile with a valid role.
       allow create: if request.auth != null
                     && request.auth.uid == userId
+                    && request.resource.data.keys().hasOnly([
+                      'role', 'fullName', 'email', 'createdAt', 'businessName'
+                    ])
+                    && (!('email' in request.resource.data)
+                      || request.resource.data.email == request.auth.token.get('email', null)
+                        && request.resource.data.email is string)
                     && request.resource.data.role in [
                       'student', 'employer'
                     ];
@@ -247,15 +269,22 @@ service cloud.firestore {
                     && resource.data.role in [
                       'student', 'employer'
                     ]
-                    && request.resource.data.role ==
-                       resource.data.role;
+                    && request.resource.data.role == resource.data.role
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email'])
+                      || (hasVerifiedEmail()
+                        && request.resource.data.get('email', null) is string
+                        && request.resource.data.email == request.auth.token.get('email', null)))
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                      'fullName', 'email', 'businessName', 'companyName',
+                      'contactInfo', 'visaStatus', 'languages'
+                    ]);
 
       // Profile deletion is not permitted.
       allow delete: if false;
 
       match /studentCv/current {
         function isStudentCvOwner() {
-          return request.auth != null
+          return canUseProtectedFeatures()
             && request.auth.uid == userId
             && get(/databases/$(database)/documents/users/$(userId)).data.role == 'student';
         }
@@ -370,10 +399,10 @@ service cloud.firestore {
             );
         }
 
-        allow get, list: if request.auth != null
+        allow get, list: if canUseProtectedFeatures()
           && request.auth.uid == userId;
 
-        allow create: if request.auth != null
+        allow create: if canUseProtectedFeatures()
           && request.auth.uid != userId
           && validNotificationFields()
           && (
@@ -391,7 +420,7 @@ service cloud.firestore {
             || validMessageNotification()
           );
 
-        allow update: if request.auth != null
+        allow update: if canUseProtectedFeatures()
           && request.auth.uid == userId
           && resource.data.readAt == null
           && request.resource.data.readAt == request.time
@@ -452,14 +481,14 @@ service cloud.firestore {
       }
 
       // Students and employers with a valid profile can view job listings.
-      allow read: if request.auth != null
+      allow read: if canUseProtectedFeatures()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in [
           'student', 'employer'
         ];
 
       // Only accounts registered as Employer can post jobs.
-      allow create: if request.auth != null
+      allow create: if canUseProtectedFeatures()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
         && request.resource.data.keys().hasAll([
@@ -503,7 +532,7 @@ service cloud.firestore {
         && request.resource.data.requirements.size() > 0;
 
       // Employers can update only their job's editable listing fields.
-      allow update: if request.auth != null
+      allow update: if canUseProtectedFeatures()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
         && resource.data.employerId == request.auth.uid
@@ -533,7 +562,7 @@ service cloud.firestore {
         && request.resource.data.requirements.size() > 0;
 
       // Employers can delete only their own job documents.
-      allow delete: if request.auth != null
+      allow delete: if canUseProtectedFeatures()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
         && resource.data.employerId == request.auth.uid;
@@ -594,13 +623,12 @@ service cloud.firestore {
           && resource.data.jobId is string
           && exists(/databases/$(database)/documents/jobs/$(resource.data.jobId))
           && get(/databases/$(database)/documents/jobs/$(resource.data.jobId)).data.employerId == request.auth.uid
-          && (!('employerId' in resource.data)
-            || resource.data.employerId ==
-              get(/databases/$(database)/documents/jobs/$(resource.data.jobId)).data.employerId);
+          && matchesRecordedEmployer(resource.data,
+            get(/databases/$(database)/documents/jobs/$(resource.data.jobId)).data);
       }
 
       // Student history and verified employer history are independent of the live job.
-      allow get: if request.auth != null
+      allow get: if canUseProtectedFeatures()
         && (
           (resource == null
             && applicationId.matches('.*_' + request.auth.uid + '$'))
@@ -610,7 +638,7 @@ service cloud.firestore {
         );
 
       // Student and employer queries must constrain the matching ownership field.
-      allow list: if request.auth != null
+      allow list: if canUseProtectedFeatures()
         && (
           (
             exists(/databases/$(database)/documents/users/$(request.auth.uid))
@@ -621,7 +649,7 @@ service cloud.firestore {
         );
 
       // Each student can create only one pending application per existing job.
-      allow create: if request.auth != null
+      allow create: if canUseProtectedFeatures()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student'
         && request.resource.data.keys().hasAll([
@@ -670,7 +698,7 @@ service cloud.firestore {
         );
 
       // The owning Employer may make one final decision by changing status only.
-      allow update: if request.auth != null
+      allow update: if canUseProtectedFeatures()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
         && isEmployerForApplication()
@@ -743,13 +771,14 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/jobs/$(get(/databases/$(database)/documents/applications/$(applicationId)).data.jobId)).data.employerId.size() > 0
           && get(/databases/$(database)/documents/applications/$(applicationId)).data.studentId !=
             get(/databases/$(database)/documents/jobs/$(get(/databases/$(database)/documents/applications/$(applicationId)).data.jobId)).data.employerId
-          && (!('employerId' in get(/databases/$(database)/documents/applications/$(applicationId)).data)
-            || get(/databases/$(database)/documents/applications/$(applicationId)).data.employerId ==
-              get(/databases/$(database)/documents/jobs/$(get(/databases/$(database)/documents/applications/$(applicationId)).data.jobId)).data.employerId);
+          && matchesRecordedEmployer(
+            get(/databases/$(database)/documents/applications/$(applicationId)).data,
+            get(/databases/$(database)/documents/jobs/$(get(/databases/$(database)/documents/applications/$(applicationId)).data.jobId)).data
+          );
       }
 
       function isChatParticipant() {
-        return request.auth != null
+        return canUseProtectedFeatures()
           && validChatParents()
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
           && (

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:pallijob/screens/auth/account_recovery.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'cv/student_cv_screen.dart';
@@ -229,6 +230,17 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
         centerTitle: true,
         foregroundColor: OceanBlue.navy,
         title: OceanBlue.appBarTitle('My Profile'),
+        actions: [
+          IconButton(
+            tooltip: 'Change sign-in email',
+            onPressed: () => showAccountRecovery(
+              context,
+              isEmployer: false,
+              correctEmail: true,
+            ),
+            icon: const Icon(Icons.alternate_email),
+          ),
+        ],
         backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
       ),
