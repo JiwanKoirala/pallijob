@@ -8,6 +8,7 @@ import 'package:pallijob/screens/employer/post_job_screen.dart';
 import 'package:pallijob/screens/notifications/in_app_notification_service.dart';
 import 'package:pallijob/screens/notifications/in_app_notifications_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/widgets/pallijob_brand.dart';
 
 import 'employer_messages_screen.dart';
 import 'employer_presentation.dart';
@@ -70,7 +71,7 @@ class EmployerDashboardScreen extends StatelessWidget {
       appBar: employerAppBar(
         context,
         'PalliJob',
-        brandIcon: Icons.work_outline_rounded,
+        brand: const PalliJobWordmark(height: 34, maxWidth: 170),
         actions: [
           IconButton(
             tooltip: '로그아웃',

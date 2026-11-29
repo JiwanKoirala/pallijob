@@ -8,6 +8,7 @@ import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/widgets/pallijob_brand.dart';
 
 import 'account_recovery.dart';
 import 'google_auth_service.dart';
@@ -114,7 +115,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 icon: const BackButtonIcon(),
               )
             : null,
-        title: OceanBlue.appBarTitle('PalliJob'),
+        title: const PalliJobWordmark(height: 32, maxWidth: 160),
         backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
       ),

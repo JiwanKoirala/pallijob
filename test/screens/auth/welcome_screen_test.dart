@@ -8,7 +8,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const MaterialApp(home: WelcomeScreen()));
 
-    expect(find.text('PalliJob'), findsOneWidget);
+    expect(find.bySemanticsLabel('PalliJob'), findsWidgets);
     expect(find.text('Find the right part-time job in Korea.'), findsOneWidget);
     expect(find.text('Continue as Student'), findsOneWidget);
     expect(find.text('고용주로 계속하기'), findsOneWidget);

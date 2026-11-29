@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
+import 'package:pallijob/widgets/pallijob_brand.dart';
 
 const _requestTimeout = Duration(seconds: 20);
 const _neutralResetErrors = {'user-not-found', 'user-disabled'};
@@ -76,8 +77,19 @@ Future<void> showSignInEmailManagement(
   await showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(
-        strings.text(english: 'Manage sign-in email', korean: '로그인 이메일 관리'),
+      title: Row(
+        children: [
+          const PalliJobBrandMark(size: 30),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              strings.text(
+                english: 'Manage sign-in email',
+                korean: '로그인 이메일 관리',
+              ),
+            ),
+          ),
+        ],
       ),
       content: Text(
         strings.text(
@@ -192,10 +204,18 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
     canPop: !_busy,
     child: AlertDialog(
       scrollable: true,
-      title: Text(
-        widget.correctEmail
-            ? _text('Change sign-in email', '로그인 이메일 변경')
-            : _text('Reset password', '비밀번호 재설정'),
+      title: Row(
+        children: [
+          const PalliJobBrandMark(size: 30),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              widget.correctEmail
+                  ? _text('Change sign-in email', '로그인 이메일 변경')
+                  : _text('Reset password', '비밀번호 재설정'),
+            ),
+          ),
+        ],
       ),
       content: _sent
           ? Text(
