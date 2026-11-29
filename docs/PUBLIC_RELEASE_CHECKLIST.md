@@ -77,17 +77,37 @@ project.
 | Before deploying production | Firebase Console → Project settings → General → Your apps | Verify app IDs, Android package and approved SHA-1/SHA-256 signers, iOS bundle ID and Google callback scheme, and the correct Web Auth domain. Refresh the production Android Google OAuth config and verify distribution signing. |
 | Before deploying production | Firebase Console → Firestore Database → Rules and Indexes, Hosting → Release history | Compare deployed rules and indexes with the reviewed revision. Confirm the intended rules and required indexes, rollback snapshots, Hosting version, and existing-client readiness. |
 
-## Production-only gates
+## Production-only review
 
-- Complete the dedicated Gmail previous-session diagnostic and the deferred
-  non-Gmail Google identity collision test. Preserve prior successful build,
-  onboarding, repair, and OAuth evidence. [Staging verification](GIT_INTEGRATION_CHECKLIST.md)
+- Preserve the dedicated Gmail previous-session diagnostic and the deferred
+  non-Gmail Google identity collision test as unverified risks. Retain prior
+  successful build, onboarding, repair, and OAuth evidence. [Staging verification](GIT_INTEGRATION_CHECKLIST.md)
 - Complete the production rows in the Firebase Console checklist. Confirm a
   privacy notice and staffed support and data deletion path before accepting
   real users. For store distribution, verify the stores' privacy, account
   deletion, and user-generated-content requirements. [Apple App Review](https://developer.apple.com/app-store/review/guidelines/) ·
   [Google Play User Data](https://support.google.com/googleplay/android-developer/answer/10144311)
 - Obtain separate deployment approval and follow the rollout below.
+
+### v1.0.0 accepted unverified Google Auth risks
+
+On 2026-11-29, the release owner accepted deferral of the dedicated Gmail
+previous-session diagnostic and the non-Gmail Google identity collision test
+for the Web v1.0.0 release. These are unverified security risks, not passed
+tests. The deferral does not change Firebase Authentication behavior or the
+Firestore authorization boundary. Retest both cases with isolated staging
+identities before broadening provider support or relying on either behavior in
+an account-recovery decision.
+
+### v1.0.0 production Web verification
+
+The owner approved and completed the v1.0.0 production Web release on
+2026-11-29. The deployed source commit is `0630f60`, the Hosting version is
+`a2a3038a0f673d5f`, and the build artifact version is
+`b140bf5af05ae1eb8f05a9da`. All six owner-run human production smoke checks
+passed, including normal rendering, visible Google Sign-In, and approved
+Google and Email/Password login and sign-out. The immediate Hosting rollback
+target is `f474a3032b64622c`.
 
 ## Production rollout checklist
 
@@ -103,5 +123,6 @@ needed. [Build, deploy, and rollback procedures](FIREBASE_ENVIRONMENTS.md)
 
 Prior evidence remains available: 279 Flutter tests, 38 checkpoints per
 Firestore rules variant, 13 Android signing checks, 5 native configuration
-tests, and inspected staging builds on Web, Android, and iOS. The focused
-security rerun passed 35 tests. The two live staging gaps above are still open.
+tests, inspected staging builds on Web, Android, and iOS, and six successful
+owner-run production Web smoke checks. The two accepted Google Auth risks
+above remain unverified.

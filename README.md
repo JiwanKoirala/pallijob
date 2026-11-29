@@ -4,8 +4,8 @@
 
 <p align="center">
   <a href="https://pallijob-1.web.app/"><img alt="Production web demo" src="https://img.shields.io/badge/Live_Web_Demo-1E3A8A?style=flat-square&amp;logo=googlechrome&amp;logoColor=white"></a>
+  <a href="https://github.com/JiwanKoirala/pallijob/releases/tag/v1.0.0"><img alt="v1.0.0 Web production release" src="https://img.shields.io/github/v/release/JiwanKoirala/pallijob?display_name=tag&amp;style=flat-square&amp;logo=github"></a>
   <a href="https://pallijob-staging-34849.web.app/"><img alt="Staging preview" src="https://img.shields.io/badge/Staging_Preview-2563EB?style=flat-square&amp;logo=firebase&amp;logoColor=white"></a>
-  <a href="https://github.com/JiwanKoirala/pallijob/pull/4"><img alt="Integration pull request 4" src="https://img.shields.io/badge/Integration-PR_%234-172033?style=flat-square&amp;logo=github"></a>
 </p>
 
 <p align="center">
@@ -49,7 +49,7 @@ and sample listings.
 | :---: | :---: |
 | <a href="docs/screenshots/student-dashboard.png"><img src="docs/screenshots/student-dashboard.png" alt="Student dashboard with job discovery and learning tools" width="350"></a> | <a href="docs/screenshots/employer-dashboard.png"><img src="docs/screenshots/employer-dashboard.png" alt="Korean employer dashboard with job and applicant management" width="350"></a> |
 
-| Role selection | Student sign-in · PR #4 |
+| Role selection | Student sign-in with Google and email options |
 | :---: | :---: |
 | [![PalliJob role selection with Student and Employer paths](docs/screenshots/welcome.png)](docs/screenshots/welcome.png) | [![Student sign-in with Google and email options on the integration branch](docs/screenshots/student-sign-in.png)](docs/screenshots/student-sign-in.png) |
 
@@ -82,8 +82,8 @@ Firebase Auth supplies the signed identity claim. Firestore Rules check who
 can read or write each record. The session gate routes the client based on the
 saved role and verification state.
 
-The diagram below shows the **PR #4** flow, including Google sign-in and
-role-locked legacy profile completion.
+The diagram below shows the deployed Google sign-in and role-locked legacy
+profile-completion flow.
 
 ```mermaid
 flowchart TD
@@ -108,14 +108,15 @@ See the [security baseline](docs/SECURITY_HARDENING.md) and
 
 | Surface | Verified scope |
 | --- | --- |
-| [Production Web](https://pallijob-1.web.app/) | Current production application. The approved `51d5af6` ownership-only Firestore rules are deployed. |
+| [Production Web](https://pallijob-1.web.app/) | **v1.0.0 Web production release.** Built from `0630f60`, deployed as Hosting version `a2a3038a0f673d5f`, with the reviewed `51d5af6` verified-email rules still live. |
 | [Staging Web](https://pallijob-staging-34849.web.app/) | Staging preview for dedicated test accounts and synthetic data. |
-| [Default branch](https://github.com/JiwanKoirala/pallijob/tree/main) | The merged `51d5af6` security baseline includes verified-session handling, account recovery, chat ownership hardening, and Android release-signing checks. |
-| [PR #4](https://github.com/JiwanKoirala/pallijob/pull/4) | Google Sign-In and explicit linking, separate Firebase build environments, profile completeness, and UID-preserving legacy repair. These application changes are pending merge and production rollout. |
+| [Default branch](https://github.com/JiwanKoirala/pallijob/tree/main) | Includes the `51d5af6` security baseline plus merged Google Sign-In, explicit linking, separated Firebase environments, profile completion, and UID-preserving legacy repair. |
+| [PR #4](https://github.com/JiwanKoirala/pallijob/pull/4) | Merged at `0630f60`. Its Web changes are deployed in v1.0.0. |
 
 ## Engineering results
 
-The following results were recorded on the **PR #4 integration branch**:
+The following automated results were recorded for the merged Google Sign-In
+and environment-separation release:
 
 | Check | Verified result |
 | --- | --- |
@@ -125,9 +126,12 @@ The following results were recorded on the **PR #4 integration branch**:
 | Native Firebase configuration | **5 tests passed** |
 | Staging builds | **Web release, Android debug APK, and iOS simulator build passed** |
 
-The owner verified Google Sign-In on integrated staging Web, Android, and iOS.
-The previous-session check against server-backed Firestore access and the
-non-Gmail Google collision test remain production rollout gates.
+The owner verified Google Sign-In on integrated staging Web, Android, and iOS,
+then completed six production Web smoke checks for v1.0.0, including visible
+Google Sign-In and approved Google and Email/Password login and sign-out.
+The previous-session Gmail diagnostic and non-Gmail Google collision test are
+accepted unverified security risks for v1.0.0, not passed tests. They remain
+documented in the [public release checklist](docs/PUBLIC_RELEASE_CHECKLIST.md).
 
 ## Project structure
 
@@ -150,7 +154,7 @@ firestore.rules      Firestore authorization policy
 
 Use Flutter with the Dart SDK required by [`pubspec.yaml`](pubspec.yaml).
 Install Chrome, Node.js and npm, the Firebase CLI, and Java for the emulators.
-PR #4's dependency lock requires Flutter 3.47 or newer.
+The Google Sign-In release dependency lock requires Flutter 3.47 or newer.
 
 ```sh
 git clone https://github.com/JiwanKoirala/pallijob.git
@@ -184,15 +188,15 @@ isolated test data.
 
 ### Environment configuration and deployment
 
-The `main` Web build uses the checked-in Firebase client configuration.
-PR #4 adds an explicit environment selector and separate native Firebase
-registrations. Keep real accounts, service credentials, and signing material
-out of local demos and Git.
+The `main` Web build uses the checked-in Firebase client configuration with an
+explicit environment selector and separate native Firebase registrations. Keep
+real accounts, service credentials, and signing material out of local demos
+and Git.
 
-| Build from `main` | Build from the PR #4 integration branch |
+| Production Web build | Staging Web build |
 | --- | --- |
-| `node tool/build_hosting_web.mjs` | `node tool/build_hosting_web.mjs staging` |
-| Output: `build/web/` | Output: `build/web/staging/` |
+| `node tool/build_hosting_web.mjs production` | `node tool/build_hosting_web.mjs staging` |
+| Output: `build/web/production` | Output: `build/web/staging` |
 
 For integrated staging native builds with the matching local registrations:
 
@@ -201,18 +205,16 @@ python3 tool/firebase_native.py build android staging
 python3 tool/firebase_native.py build ios staging
 ```
 
-For an authorized **PR #4 staging Hosting** release, build first, then use the
+For an authorized staging Hosting release, build first, then use the
 generated Hosting config and explicit project ID:
 
 ```sh
 firebase deploy --only hosting --config firebase.hosting.staging.local.json --project pallijob-staging-34849
 ```
 
-Use the [baseline deployment and rollback guide](docs/SECURITY_HARDENING.md#deployment-and-rollback)
-for the existing production baseline and the
-[PR #4 environment runbook](https://github.com/JiwanKoirala/pallijob/blob/8cf741e88ed120f31c442b8f36310f15537c0e36/docs/FIREBASE_ENVIRONMENTS.md)
-for integrated environment configuration, production build commands, signing,
-and approved release steps.
+Use the [security deployment and rollback guide](docs/SECURITY_HARDENING.md#deployment-and-rollback)
+and the [environment runbook](docs/FIREBASE_ENVIRONMENTS.md) for production
+build commands, signing, and approved release steps.
 
 ## Capstone scope and limitations
 
