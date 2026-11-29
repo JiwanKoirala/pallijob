@@ -79,9 +79,10 @@ project.
 
 ## Production-only review
 
-- Preserve the dedicated Gmail previous-session diagnostic and the deferred
-  non-Gmail Google identity collision test as unverified risks. Retain prior
-  successful build, onboarding, repair, and OAuth evidence. [Staging verification](GIT_INTEGRATION_CHECKLIST.md)
+- Preserve the completed dedicated Gmail previous-session diagnostic evidence
+  and the deferred non-Gmail Google identity collision test as an unverified
+  risk. Retain prior successful build, onboarding, repair, and OAuth evidence.
+  [Staging verification](GIT_INTEGRATION_CHECKLIST.md)
 - Complete the production rows in the Firebase Console checklist. Confirm a
   privacy notice and staffed support and data deletion path before accepting
   real users. For store distribution, verify the stores' privacy, account
@@ -89,15 +90,22 @@ project.
   [Google Play User Data](https://support.google.com/googleplay/android-developer/answer/10144311)
 - Obtain separate deployment approval and follow the rollout below.
 
-### v1.0.0 accepted unverified Google Auth risks
+### v1.0.0 Google Auth verification and remaining risk
 
-On 2026-11-29, the release owner accepted deferral of the dedicated Gmail
-previous-session diagnostic and the non-Gmail Google identity collision test
-for the Web v1.0.0 release. These are unverified security risks, not passed
-tests. The deferral does not change Firebase Authentication behavior or the
-Firestore authorization boundary. Retest both cases with isolated staging
-identities before broadening provider support or relying on either behavior in
-an account-recovery decision.
+The dedicated Gmail previous-session diagnostic later passed in staging. Its
+unverified Password session could not perform protected reads or acknowledged
+writes before or after forced refresh; forced refresh returned
+`auth/user-token-expired`; same-email Google Sign-In retained the Firebase UID
+and could save and reopen the synthetic CV; the original browser redirected to
+login; and a fresh Password login was rejected. This covers the prior SDK
+session and its operations, not every previously issued ID token in isolation.
+
+The non-Gmail Google identity-collision and UID-preservation case remains an
+accepted unverified risk for the Web v1.0.0 release because no dedicated
+non-Gmail Google identity is available. This deferral does not change Firebase
+Authentication behavior or the Firestore authorization boundary. Retest the
+case with an isolated staging identity before broadening provider support or
+relying on collision behavior in an account-recovery decision.
 
 ### v1.0.0 production Web verification
 

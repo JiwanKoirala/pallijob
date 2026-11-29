@@ -2,10 +2,14 @@
 
 ## Previous-session check
 
-Use a new dedicated Gmail account and synthetic data only in
-`pallijob-staging-34849`. The corrected owner-run Gmail result showed that
-the old password was rejected and the prior browser session redirected to
-login. The SDK check below has not been run against live staging.
+Use a dedicated Gmail account and synthetic data only in
+`pallijob-staging-34849`. The live staging diagnostic passed: the unverified
+Password session's baseline protected read/write were denied; after same-email
+Google Sign-In, its protected read/write remained denied, forced refresh
+returned `auth/user-token-expired`, the original browser redirected to login,
+and a fresh Password login was rejected. Google retained the original Firebase
+UID and saved/reopened the synthetic CV. The procedure below is retained for
+an authorized regression run after authentication changes.
 
 1. In isolated browser profile A, register a Student using that Gmail address
    and a temporary test password. Set the full name to
@@ -45,7 +49,9 @@ login. The SDK check below has not been run against live staging.
 
 Keep credentials and raw token values out of screenshots, shell arguments and
 logs. Record only the synthetic UID, authentication timestamp, provider,
-verification state and the operation outcomes. Run a fresh fixture if the
+verification state and the operation outcomes. The diagnostic verifies the
+previous SDK session and its protected operations; it does not prove the state
+of every previously issued ID token in isolation. Run a fresh fixture if the
 baseline was already verified.
 
 ## Compatibility and deferred coverage
@@ -58,8 +64,9 @@ Repeat explicit linking with a dedicated verified password account in staging
 if it has not been exercised against the integrated build. Confirm each
 approved provider opens the original UID and that a credential attached to
 another UID remains blocked. Non-Gmail Google identity testing is deferred
-until an appropriate isolated account is available. The non-Gmail test and
-the live previous-session check above are both production release blockers.
+until an appropriate isolated account is available. It remains an accepted
+unverified risk for v1.0.0; the live previous-session check above passed in
+staging.
 
 ## Proposed commits
 

@@ -132,18 +132,21 @@ before and after each case. Keep token and credential values out of logs.
 | Verified password | Explicit connection with a wrong password, a cancelled picker, then a correct password with an unused credential | The first two attempts preserve provider state. The successful attempt preserves the UID and signs in with either linked method. |
 
 The corrected owner-run Gmail test supersedes the earlier inconclusive
-attempt. A verified password account followed by Google sign-in preserved the
-original Firebase UID. In the unverified Gmail collision case, the original
-password was rejected and the previous browser session redirected to login.
-These results do not establish server-side session revocation. Before production
-Google enablement, test the previous session's forced token refresh and
-server-backed protected reads and acknowledged writes, including an active
-listener. Keep browser contexts and synthetic test accounts isolated.
+attempt. A verified Password account followed by Google Sign-In preserved the
+original Firebase UID. The completed unverified Gmail staging diagnostic then
+confirmed protected reads and acknowledged writes were denied before and after
+same-email Google Sign-In, forced refresh returned `auth/user-token-expired`,
+the original browser redirected to login, and a fresh Password login was
+rejected. Google retained the UID and saved/reopened the synthetic CV. This
+validates the previous SDK session and its protected operations, not every
+previously issued ID token in isolation. Keep browser contexts and synthetic
+test accounts isolated.
 
-Testing a Google identity on a non-Google-hosted domain is deferred until a
-suitable dedicated test identity is available. This test and the live
-previous-session verification above are production release blockers. Use the [environment runbook](FIREBASE_ENVIRONMENTS.md)
-for authorized deployment and rollback.
+Testing a Google identity on a non-Google-hosted domain remains deferred until
+a suitable dedicated test identity is available. It is an accepted unverified
+risk for Web v1.0.0; the live previous-session verification above passed in
+staging. Use the [environment runbook](FIREBASE_ENVIRONMENTS.md) for
+authorized deployment and rollback.
 
 For the owner-run prior-session check and the exact proposed Git contents, see
 [Final staging security and Git integration](GIT_INTEGRATION_CHECKLIST.md).

@@ -129,9 +129,13 @@ and environment-separation release:
 The owner verified Google Sign-In on integrated staging Web, Android, and iOS,
 then completed six production Web smoke checks for v1.0.0, including visible
 Google Sign-In and approved Google and Email/Password login and sign-out.
-The previous-session Gmail diagnostic and non-Gmail Google collision test are
-accepted unverified security risks for v1.0.0, not passed tests. They remain
-documented in the [public release checklist](docs/PUBLIC_RELEASE_CHECKLIST.md).
+The dedicated Gmail previous-session diagnostic passed in staging: the prior
+SDK session could not read or write protected data, and its forced refresh
+returned an expired-token error after same-email Google Sign-In. This verifies
+the prior SDK session, not every previously issued ID token in isolation. The
+non-Gmail Google identity-collision test remains an accepted unverified risk
+for v1.0.0 and is documented in the
+[public release checklist](docs/PUBLIC_RELEASE_CHECKLIST.md).
 
 ## Project structure
 
