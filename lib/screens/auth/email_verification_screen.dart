@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/widgets/pallijob_brand.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
   const EmailVerificationScreen({
@@ -73,7 +74,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     final coolingDown = _nextResend?.isAfter(DateTime.now()) ?? false;
     return Scaffold(
       backgroundColor: OceanBlue.background,
-      appBar: AppBar(title: OceanBlue.appBarTitle('PalliJob')),
+      appBar: AppBar(title: const PalliJobWordmark(height: 32, maxWidth: 160)),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

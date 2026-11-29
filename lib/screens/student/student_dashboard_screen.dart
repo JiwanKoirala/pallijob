@@ -14,6 +14,7 @@ import 'package:pallijob/screens/student/student_profile_screen.dart';
 import 'package:pallijob/screens/student/student_work_information_screen.dart';
 
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/widgets/pallijob_brand.dart';
 
 class StudentDashboardScreen extends StatefulWidget {
   const StudentDashboardScreen({
@@ -51,7 +52,7 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
     return Scaffold(
       backgroundColor: OceanBlue.background,
       appBar: AppBar(
-        title: const _PalliJobWordmark(),
+        title: const PalliJobWordmark(height: 34, maxWidth: 170),
         backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
         foregroundColor: OceanBlue.navy,
@@ -268,41 +269,6 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
       (_) => false,
     );
   }
-}
-
-class _PalliJobWordmark extends StatelessWidget {
-  const _PalliJobWordmark();
-
-  @override
-  Widget build(BuildContext context) => FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: Alignment.centerLeft,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            color: OceanBlue.primary,
-            borderRadius: OceanBlue.controlRadius,
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(7),
-            child: Icon(
-              Icons.work_outline_rounded,
-              color: OceanBlue.surface,
-              size: 19,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          'PalliJob',
-          style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(color: OceanBlue.navy, fontWeight: FontWeight.w800),
-        ),
-      ],
-    ),
-  );
 }
 
 class _DashboardHero extends StatelessWidget {

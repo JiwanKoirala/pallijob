@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="docs/readme/pallijob-banner.svg" alt="PalliJob — Connecting international students with job opportunities in South Korea." width="100%">
+  <img src="docs/readme/pallijob-brand-banner.png" alt="PalliJob — Connecting international students with job opportunities in South Korea." width="100%">
 </h1>
 
 <p align="center">
@@ -52,6 +52,9 @@ and sample listings.
 | Role selection | Student sign-in with Google and email options |
 | :---: | :---: |
 | [![PalliJob role selection with Student and Employer paths](docs/screenshots/welcome.png)](docs/screenshots/welcome.png) | [![Student sign-in with Google and email options on the integration branch](docs/screenshots/student-sign-in.png)](docs/screenshots/student-sign-in.png) |
+
+The proposed v1.0.1 brand refresh is available for review in the
+[before-and-after branding preview](docs/BRANDING_REVIEW.md).
 
 ## Technology stack
 

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/auth_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/widgets/pallijob_brand.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({
@@ -172,38 +173,8 @@ class _BrandHeader extends StatelessWidget {
   const _BrandHeader();
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: OceanBlue.primary,
-            borderRadius: OceanBlue.controlRadius,
-          ),
-          child: const Icon(
-            Icons.work_outline_rounded,
-            color: OceanBlue.surface,
-            size: 25,
-          ),
-        ),
-        const SizedBox(width: 12),
-        const Flexible(
-          child: Text(
-            'PalliJob',
-            style: TextStyle(
-              color: OceanBlue.navy,
-              fontSize: 25,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.7,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) =>
+      const PalliJobWordmark(height: 52, maxWidth: 290);
 }
 
 class _WelcomeArtwork extends StatelessWidget {
@@ -225,12 +196,8 @@ class _WelcomeArtwork extends StatelessWidget {
               ),
             ),
           ),
-          Container(
-            width: 116,
-            height: 116,
+          DecoratedBox(
             decoration: BoxDecoration(
-              color: OceanBlue.primary,
-              borderRadius: BorderRadius.circular(36),
               boxShadow: [
                 BoxShadow(
                   color: OceanBlue.primary.withValues(alpha: 0.18),
@@ -239,11 +206,7 @@ class _WelcomeArtwork extends StatelessWidget {
                 ),
               ],
             ),
-            child: const Icon(
-              Icons.work_outline_rounded,
-              color: OceanBlue.surface,
-              size: 58,
-            ),
+            child: const PalliJobBrandMark(size: 156),
           ),
           Positioned(
             top: 28,

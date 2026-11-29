@@ -5,6 +5,7 @@ AppBar employerAppBar(
   BuildContext context,
   String title, {
   IconData? brandIcon,
+  Widget? brand,
   List<Widget>? actions,
 }) => AppBar(
   automaticallyImplyLeading: false,
@@ -15,29 +16,31 @@ AppBar employerAppBar(
           icon: const BackButtonIcon(),
         )
       : null,
-  title: FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: AlignmentDirectional.centerStart,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (brandIcon != null) ...[
-          DecoratedBox(
-            decoration: const BoxDecoration(
-              color: OceanBlue.primary,
-              borderRadius: OceanBlue.controlRadius,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(7),
-              child: Icon(brandIcon, color: OceanBlue.surface, size: 20),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-      ],
-    ),
-  ),
+  title:
+      brand ??
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (brandIcon != null) ...[
+              DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: OceanBlue.primary,
+                  borderRadius: OceanBlue.controlRadius,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(7),
+                  child: Icon(brandIcon, color: OceanBlue.surface, size: 20),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+          ],
+        ),
+      ),
   foregroundColor: OceanBlue.navy,
   backgroundColor: OceanBlue.surface,
   surfaceTintColor: Colors.transparent,

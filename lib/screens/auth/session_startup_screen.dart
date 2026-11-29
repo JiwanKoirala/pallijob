@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/widgets/pallijob_brand.dart';
 
 import 'account_recovery.dart';
 import 'auth_screen.dart';
@@ -373,13 +374,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
             ),
           ),
         _ when _hasRole && _verification == _Verification.checking =>
-          const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(
-                semanticsLabel: 'Checking email verification',
-              ),
-            ),
-          ),
+          const PalliJobSplash(message: 'Checking email verification'),
         _ when _hasRole && !canEnterVerifiedSession => Builder(
           builder: (screenContext) => EmailVerificationScreen(
             resend: () =>
@@ -415,12 +410,8 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
           onAuthenticated: _onAuthenticated,
           onProfileSignOut: _signOutOfProfile,
         ),
-        _ when _loading => const Scaffold(
-          body: Center(
-            child: CircularProgressIndicator(
-              semanticsLabel: 'Restoring session / 로그인 확인 중',
-            ),
-          ),
+        _ when _loading => const PalliJobSplash(
+          message: 'Restoring session / 로그인 확인 중',
         ),
         _ when _failed => Scaffold(
           body: Center(
