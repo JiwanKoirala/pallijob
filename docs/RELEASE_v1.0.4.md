@@ -44,4 +44,6 @@ Three cold runs per version for the illustrated candidate comparison in Chrome 1
 
 The initial JavaScript grew from 2,875,967 to 2,882,010 bytes raw, or about 1 KB with local Brotli compression. CanvasKit was byte-identical and dashboard code remains deferred. The measured cold-start delay is still about 17 seconds under these throttled conditions. These runs end at the welcome control and do not measure authenticated dashboard load or production CDN performance.
 
-The illustrated candidate is on staging Hosting for visual review. Merge and production release await approval.
+## Production rollout
+
+The owner approved the corrected desktop design and production release. Deployment is scoped to Firebase Hosting on `pallijob-1`. The retained v1.0.3 rollback target is `dcd647673b3e0e2b`. The deployed source commit and Hosting version are recorded in the [GitHub release](https://github.com/JiwanKoirala/pallijob/releases/tag/v1.0.4).
