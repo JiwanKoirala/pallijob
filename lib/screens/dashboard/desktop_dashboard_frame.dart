@@ -43,8 +43,16 @@ class DesktopDashboardFrame extends StatelessWidget {
           children: [
             if (desktop)
               Positioned.fill(
-                child: RepaintBoundary(
-                  child: CustomPaint(painter: _KoreanLandscape(expanded)),
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: OceanBlue.background,
+                    child: Image.asset(
+                      'assets/dashboard/seoul-atmosphere.webp',
+                      excludeFromSemantics: true,
+                      fit: BoxFit.fill,
+                      filterQuality: FilterQuality.medium,
+                    ),
+                  ),
                 ),
               ),
             Center(
@@ -143,7 +151,12 @@ class DashboardBrandPanel extends StatelessWidget {
             children: [
               TextSpan(
                 text: accent,
-                style: const TextStyle(color: OceanBlue.primary),
+                style: const TextStyle(
+                  color: OceanBlue.primary,
+                  decoration: TextDecoration.underline,
+                  decorationColor: Color(0x8077A9F7),
+                  decorationThickness: 1.5,
+                ),
               ),
             ],
           ),
@@ -186,267 +199,85 @@ class DashboardShortcut extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(bottom: 12),
-    elevation: 2,
-    shadowColor: OceanBlue.navy.withValues(alpha: 0.13),
-    color: OceanBlue.surface,
-    shape: OceanBlue.cardShape,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: OceanBlue.cardRadius,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            DecoratedBox(
-              decoration: const BoxDecoration(
-                color: OceanBlue.background,
-                borderRadius: OceanBlue.controlRadius,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Icon(icon, color: OceanBlue.primary, size: 21),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: OceanBlue.navy,
-                      fontWeight: FontWeight.w800,
-                      height: 1.2,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: OceanBlue.cardRadius,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x16345D99),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+          BoxShadow(
+            color: Color(0x08345D99),
+            blurRadius: 4,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: const Color(0xF7FFFFFF),
+        shape: OceanBlue.cardShape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: OceanBlue.cardRadius,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xFFF3F8FF), Color(0xFFE0EDFF)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
+                    borderRadius: OceanBlue.controlRadius,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    description,
-                    style: const TextStyle(
-                      color: OceanBlue.muted,
-                      fontSize: 12,
-                      height: 1.35,
-                    ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Icon(icon, color: OceanBlue.primary, size: 21),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: OceanBlue.navy,
+                          fontWeight: FontWeight.w800,
+                          height: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        description,
+                        style: const TextStyle(
+                          color: OceanBlue.muted,
+                          fontSize: 12,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.chevron_right,
+                  size: 17,
+                  color: OceanBlue.primary,
+                ),
+              ],
             ),
-            const SizedBox(width: 4),
-            const Icon(Icons.chevron_right, size: 17, color: OceanBlue.primary),
-          ],
+          ),
         ),
       ),
     ),
   );
-}
-
-/// Artwork stays in the deferred dashboard code and has no asset requests.
-class _KoreanLandscape extends CustomPainter {
-  const _KoreanLandscape(this.expanded);
-
-  final bool expanded;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    canvas.drawRect(
-      bounds,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFF5F9FF), Color(0xFFDFECFE)],
-        ).createShader(bounds),
-    );
-    final wing = math.min(size.width * .27, 480.0);
-    final sky = Paint()..color = const Color(0xFFDCEAFE);
-    canvas.drawOval(Rect.fromLTWH(-wing * .58, -110, wing * 1.6, 210), sky);
-    canvas.drawOval(
-      Rect.fromLTWH(size.width - wing * .67, -100, wing * 1.28, 260),
-      sky,
-    );
-    _landscape(canvas, size, wing, false);
-    _landscape(canvas, size, wing, true);
-    if (!expanded) return;
-    _lattice(canvas, const Offset(50, 55));
-    _lattice(canvas, Offset(size.width - 66, size.height - 145));
-    _roof(canvas, Offset(size.width, 20));
-    _skyline(canvas, Offset(0, size.height - 95));
-    _blossoms(canvas, Offset(0, size.height - 55));
-  }
-
-  void _landscape(Canvas canvas, Size size, double width, bool right) {
-    canvas.save();
-    if (right) {
-      canvas.translate(size.width, 0);
-      canvas.scale(-1, 1);
-    }
-    final bottom = size.height;
-    final depth = math.min(145.0, bottom * .28);
-    for (var band = 0; band < 3; band++) {
-      final rise = depth * (1 - band * .20);
-      canvas.drawPath(
-        Path()
-          ..moveTo(0, bottom - rise)
-          ..cubicTo(
-            width * .42,
-            bottom - rise * 1.4,
-            width * .48,
-            bottom - rise * .18,
-            width,
-            bottom - rise * .14,
-          )
-          ..quadraticBezierTo(
-            width * 1.14,
-            bottom - rise * .08,
-            width * 1.2,
-            bottom,
-          )
-          ..lineTo(0, bottom)
-          ..close(),
-        Paint()..color = OceanBlue.primary.withValues(alpha: .065),
-      );
-    }
-    canvas.restore();
-  }
-
-  void _lattice(Canvas canvas, Offset center) {
-    final stroke = Paint()
-      ..color = const Color(0xFFB9D3F6)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    canvas.drawCircle(center, 36, stroke);
-    canvas.drawCircle(center, 30, stroke);
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    for (var turn = 0; turn < 4; turn++) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(-24, 0)
-          ..lineTo(-12, 0)
-          ..lineTo(-12, -11)
-          ..lineTo(-2, -11)
-          ..lineTo(-2, -23)
-          ..moveTo(-24, -6)
-          ..lineTo(-18, -6)
-          ..lineTo(-18, -17)
-          ..lineTo(-8, -17),
-        stroke,
-      );
-      canvas.rotate(math.pi / 2);
-    }
-    canvas.restore();
-  }
-
-  void _roof(Canvas canvas, Offset anchor) {
-    canvas.save();
-    canvas.translate(anchor.dx, anchor.dy);
-    final roof = Path()
-      ..moveTo(-146, 6)
-      ..quadraticBezierTo(-108, 34, 0, -22)
-      ..lineTo(0, 33)
-      ..quadraticBezierTo(-88, 66, -137, 29)
-      ..close();
-    canvas.drawPath(roof, Paint()..color = const Color(0xFF8EB3E6));
-    final tile = Paint()
-      ..color = const Color(0xFF709CD6)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    for (var i = 0; i < 7; i++) {
-      final x = -132.0 + 20 * i;
-      final y = 40 - (i - 2) * (i - 2) * 1.25;
-      canvas.drawPath(
-        Path()
-          ..moveTo(x + 9, y - 18)
-          ..quadraticBezierTo(x + 6, y - 3, x, y),
-        tile,
-      );
-    }
-    canvas.drawLine(const Offset(-79, 45), const Offset(-79, 76), tile);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-89, 76, 20, 26),
-        const Radius.circular(4),
-      ),
-      Paint()..color = const Color(0xFF9CBAE6),
-    );
-    canvas.drawLine(const Offset(-79, 102), const Offset(-79, 116), tile);
-    canvas.restore();
-  }
-
-  void _skyline(Canvas canvas, Offset baseline) {
-    canvas.save();
-    canvas.translate(baseline.dx, baseline.dy);
-    final building = Paint()..color = const Color(0xFFA8C5EE);
-    for (var index = 0; index < 9; index++) {
-      final height = 12.0 + (index * 13 % 32);
-      canvas.drawRect(
-        Rect.fromLTWH(index * 22.0, -height, 17, height),
-        building,
-      );
-    }
-    canvas.drawPath(
-      Path()
-        ..moveTo(53, 0)
-        ..lineTo(58, -67)
-        ..lineTo(50, -67)
-        ..lineTo(50, -78)
-        ..lineTo(57, -81)
-        ..lineTo(60, -99)
-        ..lineTo(61, -119)
-        ..lineTo(63, -99)
-        ..lineTo(66, -81)
-        ..lineTo(73, -78)
-        ..lineTo(73, -67)
-        ..lineTo(65, -67)
-        ..lineTo(70, 0)
-        ..close(),
-      building,
-    );
-    canvas.restore();
-  }
-
-  void _blossoms(Canvas canvas, Offset baseline) {
-    canvas.save();
-    canvas.translate(baseline.dx, baseline.dy);
-    canvas.drawPath(
-      Path()
-        ..moveTo(0, 35)
-        ..quadraticBezierTo(33, -8, 111, -14)
-        ..moveTo(25, 14)
-        ..quadraticBezierTo(37, 1, 40, -23)
-        ..moveTo(61, -4)
-        ..quadraticBezierTo(91, -1, 125, 14),
-      Paint()
-        ..color = const Color(0xFF7394C3)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    for (final center in const [
-      Offset(40, -23),
-      Offset(66, -8),
-      Offset(111, -14),
-      Offset(125, 14),
-      Offset(26, 12),
-      Offset(85, 0),
-    ]) {
-      for (var petal = 0; petal < 5; petal++) {
-        final angle = petal * math.pi * .4;
-        canvas.drawCircle(
-          center + Offset(math.cos(angle) * 4, math.sin(angle) * 4),
-          3.2,
-          Paint()..color = const Color(0xFFFFEFF2),
-        );
-      }
-      canvas.drawCircle(center, 1.7, Paint()..color = const Color(0xFFDDAFC7));
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_KoreanLandscape oldDelegate) =>
-      oldDelegate.expanded != expanded;
 }

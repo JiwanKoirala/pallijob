@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/screens/dashboard/desktop_dashboard_frame.dart';
 import 'package:pallijob/screens/student/community/community_post.dart';
 import 'package:pallijob/screens/student/community/community_screen.dart';
 import 'package:pallijob/screens/student/community/community_service.dart';
@@ -53,7 +54,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Community'), findsNWidgets(2));
-    await tester.tap(find.widgetWithText(Card, 'Community'));
+    await tester.tap(find.widgetWithText(DashboardShortcut, 'Community'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppBar, 'Community'), findsOneWidget);
     expect(find.text('No posts yet.'), findsOneWidget);
