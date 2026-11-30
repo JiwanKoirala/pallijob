@@ -8,6 +8,7 @@ import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/dashboard/dashboard.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/widgets/pallijob_brand.dart';
+import 'package:pallijob/widgets/ocean_page_frame.dart';
 
 import 'account_recovery.dart';
 import 'google_auth_service.dart';
@@ -551,7 +552,7 @@ class _AuthScreenState extends State<AuthScreen> {
             );
           },
         ),
-      ),
+      ).withOceanPageFrame(),
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/screens/dashboard/desktop_dashboard_frame.dart';
 import 'package:pallijob/screens/student/community/community_post.dart';
 import 'package:pallijob/screens/student/community/community_screen.dart';
 import 'package:pallijob/screens/student/community/community_service.dart';
@@ -34,6 +35,30 @@ void main() {
     expect(find.text('Search Jobs'), findsOneWidget);
     expect(find.text('Learn & Prepare'), findsOneWidget);
     expect(find.byTooltip('My Profile'), findsOneWidget);
+  });
+
+  testWidgets('desktop Community shortcut opens the existing feed', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentDashboardScreen(
+          latestJobsStream: Stream.value(const []),
+          communityService: _FakeCommunityService(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Community'), findsNWidgets(2));
+    await tester.tap(find.widgetWithText(DashboardShortcut, 'Community'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Community'), findsOneWidget);
+    expect(find.text('No posts yet.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('pagination, filtering and detail use the matching request', (

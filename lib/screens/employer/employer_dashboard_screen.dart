@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/welcome_screen.dart';
 import 'package:pallijob/screens/auth/google_auth_service.dart';
+import 'package:pallijob/screens/dashboard/desktop_dashboard_frame.dart';
 import 'package:pallijob/screens/employer/employer_applications_screen.dart';
 import 'package:pallijob/screens/employer/employer_profile_screen.dart';
 import 'package:pallijob/screens/employer/manage_jobs_screen.dart';
@@ -104,92 +105,78 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
       ),
       body: SafeArea(
         top: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final horizontalPadding = constraints.maxWidth < 360 ? 20.0 : 28.0;
-
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                20,
-                horizontalPadding,
-                32,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _EmployerWelcome(
-                        fullName: _editedName ?? widget.fullName,
+        child: DesktopDashboardFrame(
+          mobileWidth: 480,
+          leading: DashboardBrandPanel(
+            heading: '함께 일할 ',
+            accent: '인재를 찾아보세요',
+            description: '채용 공고를 등록하고 유학생의 지원서를 한 곳에서 관리하세요.',
+            shortcuts: [
+              for (final module in _modules.take(2)) _shortcut(module),
+            ],
+          ),
+          trailing: Column(
+            children: [
+              for (final module in _modules.skip(2).take(3)) _shortcut(module),
+            ],
+          ),
+          builder: (context, desktop) => LayoutBuilder(
+            builder: (context, constraints) {
+              final padding = constraints.maxWidth < 360 ? 20.0 : 28.0;
+              return ListView(
+                primary: false,
+                padding: EdgeInsets.fromLTRB(padding, 20, padding, 32),
+                children: [
+                  _EmployerWelcome(fullName: _editedName ?? widget.fullName),
+                  const SizedBox(height: 16),
+                  for (final module in _modules)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _ModuleCard(
+                        module: module,
+                        onTap: () => _openModule(module.action),
                       ),
-                      const SizedBox(height: 16),
-                      for (final module in _modules) ...[
-                        _ModuleCard(
-                          module: module,
-                          onTap: switch (module.action) {
-                            _DashboardAction.postJob =>
-                              () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const PostJobScreen(),
-                                ),
-                              ),
-                            _DashboardAction.manageJobs =>
-                              () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const ManageJobsScreen(),
-                                ),
-                              ),
-                            _DashboardAction.viewApplications =>
-                              () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => EmployerApplicationsScreen(
-                                    applicationsService:
-                                        widget.applicationsService,
-                                  ),
-                                ),
-                              ),
-                            _DashboardAction.notifications =>
-                              () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => InAppNotificationsScreen(
-                                    role: InAppNotificationRole.employer,
-                                    notificationsService:
-                                        widget.notificationsService ??
-                                        const FirestoreInAppNotificationsService(),
-                                  ),
-                                ),
-                              ),
-                            _DashboardAction.myProfile =>
-                              () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => EmployerProfileScreen(
-                                    onNameSaved: _onNameSaved,
-                                  ),
-                                ),
-                              ),
-                            _DashboardAction.messages =>
-                              () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => EmployerMessagesScreen(
-                                    applicationsService:
-                                        widget.applicationsService ??
-                                        const FirestoreEmployerApplicationsService(),
-                                  ),
-                                ),
-                              ),
-                          },
-                        ),
-                        if (module != _modules.last) const SizedBox(height: 12),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
+                    ),
+                ],
+              );
+            },
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _shortcut(_DashboardModule module) => DashboardShortcut(
+    title: module.title,
+    description: module.description,
+    icon: module.icon,
+    onTap: () => _openModule(module.action),
+  );
+
+  void _openModule(_DashboardAction action) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => switch (action) {
+          _DashboardAction.postJob => const PostJobScreen(),
+          _DashboardAction.manageJobs => const ManageJobsScreen(),
+          _DashboardAction.viewApplications => EmployerApplicationsScreen(
+            applicationsService: widget.applicationsService,
+          ),
+          _DashboardAction.notifications => InAppNotificationsScreen(
+            role: InAppNotificationRole.employer,
+            notificationsService:
+                widget.notificationsService ??
+                const FirestoreInAppNotificationsService(),
+          ),
+          _DashboardAction.myProfile => EmployerProfileScreen(
+            onNameSaved: _onNameSaved,
+          ),
+          _DashboardAction.messages => EmployerMessagesScreen(
+            applicationsService:
+                widget.applicationsService ??
+                const FirestoreEmployerApplicationsService(),
+          ),
+        },
       ),
     );
   }

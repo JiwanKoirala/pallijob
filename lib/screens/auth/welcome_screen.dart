@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/auth_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/widgets/pallijob_brand.dart';
+import 'package:pallijob/widgets/ocean_page_frame.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({
@@ -153,7 +154,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             );
           },
         ),
-      ),
+      ).withOceanPageFrame(),
     );
   }
 

@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pallijob/main.dart';
 import 'package:pallijob/screens/auth/welcome_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
+import 'package:pallijob/screens/dashboard/desktop_dashboard_frame.dart';
+import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
+import 'package:pallijob/screens/student/student_applications_screen.dart';
 import 'package:pallijob/screens/student/learning/student_learning_screen.dart';
 import 'package:pallijob/screens/student/student_interview_prep_screen.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
@@ -257,6 +260,135 @@ void main() {
 
     expect(find.text('Could not log out. Please try again.'), findsOneWidget);
     expect(find.byType(StudentDashboardScreen), findsOneWidget);
+  });
+
+  for (final size in [
+    const Size(1920, 1080),
+    const Size(1440, 900),
+    const Size(1280, 800),
+    const Size(1100, 650),
+    const Size(768, 1024),
+    const Size(390, 844),
+  ]) {
+    testWidgets('responsive dashboard at ${size.width} × ${size.height}', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const korean = '주말 한식당 홀 서비스와 고객 안내 및 매장 운영을 함께할 직원을 모집합니다';
+      const english =
+          'Bilingual weekend customer service and private events assistant for a busy downtown restaurant';
+      await _pumpDashboard(
+        tester,
+        jobs: Stream.value([
+          _job(1, title: korean),
+          _job(2, title: english),
+          _job(3),
+          _job(4),
+        ]),
+        fullName: 'Emilia Alexandra María de los Ángeles Montgomery-Watanabe',
+      );
+      await tester.pumpAndSettle();
+
+      final desktop = size.width >= 1100;
+      expect(
+        find.byType(DashboardBrandPanel),
+        desktop ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byIcon(Icons.groups_rounded),
+        desktop ? findsNWidgets(2) : findsOneWidget,
+      );
+      final search = find.widgetWithText(FilledButton, 'Search Jobs');
+      if (desktop) {
+        expect(tester.getSize(search).width, greaterThanOrEqualTo(524));
+      }
+      final list = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      );
+      for (final title in [korean, english, 'Job 4']) {
+        await tester.scrollUntilVisible(
+          find.text(title),
+          120,
+          scrollable: list,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(title).hitTestable(), findsOneWidget);
+      }
+      await tester.tap(find.text(size.width >= 600 ? 'Applications' : 'Apps'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StudentApplicationsScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: OceanBlue.lightTheme(),
+          home: const EmployerDashboardScreen(fullName: '김지민'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(DashboardBrandPanel),
+        desktop ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('안녕하세요, 김지민님!').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('resizing keeps one subscription to the live job feed', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(768, 1024);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    var subscriptions = 0;
+    final jobs = StreamController<List<StudentJobListing>>(
+      onListen: () => subscriptions++,
+    );
+    addTearDown(jobs.close);
+
+    await _pumpDashboard(
+      tester,
+      jobs: jobs.stream,
+      fullName: 'Student Example',
+    );
+    jobs.add([_job(1)]);
+    await tester.pumpAndSettle();
+
+    for (final size in [
+      const Size(1440, 900),
+      const Size(1280, 800),
+      const Size(390, 844),
+      const Size(1920, 1080),
+      const Size(768, 1024),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('Welcome, Student Example!').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('Search Jobs').hitTestable(), findsOneWidget);
+      expect(find.text('Learn & Prepare'), findsOneWidget);
+      expect(find.text('Latest Jobs'), findsOneWidget);
+      expect(find.text('Job 1'), findsOneWidget);
+      expect(subscriptions, 1);
+    }
+
+    jobs.add([_job(2)]);
+    await tester.pumpAndSettle();
+    expect(find.text('Job 2'), findsOneWidget);
+    expect(find.text('Job 1'), findsNothing);
+    expect(subscriptions, 1);
   });
 
   for (final size in [const Size(390, 844), const Size(320, 568)]) {

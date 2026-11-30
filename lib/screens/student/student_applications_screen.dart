@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pallijob/screens/chat/application_chat_screen.dart';
 import 'package:pallijob/screens/job_instance.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/widgets/ocean_page_frame.dart';
 
 import 'cv/student_cv.dart';
 import 'cv/student_cv_screen.dart';
@@ -265,7 +266,7 @@ class _StudentApplicationsScreenState extends State<StudentApplicationsScreen> {
             },
           );
         },
-      ),
+      ).withOceanPageFrame(),
     );
   }
 
