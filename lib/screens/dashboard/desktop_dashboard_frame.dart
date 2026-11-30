@@ -28,48 +28,54 @@ class DesktopDashboardFrame extends StatelessWidget {
             constraints.maxWidth >= 1100 &&
             MediaQuery.textScalerOf(context).scale(14) <= 20;
         final expanded = constraints.maxWidth >= 1400;
-        final mainWidth = expanded ? 680.0 : (desktop ? 600.0 : 640.0);
+        final mainWidth = desktop
+            ? (expanded ? 680.0 : 600.0)
+            : math.min(
+                constraints.maxWidth,
+                constraints.maxWidth >= 768 ? 640.0 : mobileWidth,
+              );
         final sideWidth = expanded ? 310.0 : 220.0;
         final gap = expanded ? 28.0 : 12.0;
         final fullHeight = expanded && constraints.maxHeight >= 680;
 
-        if (!desktop) {
-          return Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: constraints.maxWidth >= 768 ? mainWidth : mobileWidth,
-              ),
-              child: builder(context, false),
-            ),
-          );
-        }
-
         return Stack(
           fit: StackFit.expand,
           children: [
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: CustomPaint(painter: _KoreanLandscape(expanded)),
+            if (desktop)
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(painter: _KoreanLandscape(expanded)),
+                ),
               ),
-            ),
             Center(
+              key: const ValueKey('dashboard-columns'),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _SidePanel(
-                    width: sideWidth,
-                    top: fullHeight ? 102 : 52,
-                    child: leading,
+                  if (desktop) ...[
+                    _SidePanel(
+                      width: sideWidth,
+                      top: fullHeight ? 102 : 52,
+                      child: leading,
+                    ),
+                    SizedBox(width: gap),
+                  ],
+                  // Preserve the job feed's existing stream subscription and
+                  // the scrollable's state when either side panel is inserted.
+                  SizedBox(
+                    key: const ValueKey('dashboard-center'),
+                    width: mainWidth,
+                    child: builder(context, desktop),
                   ),
-                  SizedBox(width: gap),
-                  SizedBox(width: mainWidth, child: builder(context, true)),
-                  SizedBox(width: gap),
-                  _SidePanel(
-                    width: sideWidth,
-                    top: fullHeight ? 130 : 52,
-                    child: trailing,
-                  ),
+                  if (desktop) ...[
+                    SizedBox(width: gap),
+                    _SidePanel(
+                      width: sideWidth,
+                      top: fullHeight ? 130 : 52,
+                      child: trailing,
+                    ),
+                  ],
                 ],
               ),
             ),

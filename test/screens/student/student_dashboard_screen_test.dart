@@ -342,6 +342,55 @@ void main() {
     });
   }
 
+  testWidgets('resizing keeps one subscription to the live job feed', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(768, 1024);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    var subscriptions = 0;
+    final jobs = StreamController<List<StudentJobListing>>(
+      onListen: () => subscriptions++,
+    );
+    addTearDown(jobs.close);
+
+    await _pumpDashboard(
+      tester,
+      jobs: jobs.stream,
+      fullName: 'Student Example',
+    );
+    jobs.add([_job(1)]);
+    await tester.pumpAndSettle();
+
+    for (final size in [
+      const Size(1440, 900),
+      const Size(1280, 800),
+      const Size(390, 844),
+      const Size(1920, 1080),
+      const Size(768, 1024),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('Welcome, Student Example!').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('Search Jobs').hitTestable(), findsOneWidget);
+      expect(find.text('Learn & Prepare'), findsOneWidget);
+      expect(find.text('Latest Jobs'), findsOneWidget);
+      expect(find.text('Job 1'), findsOneWidget);
+      expect(subscriptions, 1);
+    }
+
+    jobs.add([_job(2)]);
+    await tester.pumpAndSettle();
+    expect(find.text('Job 2'), findsOneWidget);
+    expect(find.text('Job 1'), findsNothing);
+    expect(subscriptions, 1);
+  });
+
   for (final size in [const Size(390, 844), const Size(320, 568)]) {
     testWidgets('dashboard fits at ${size.width} logical pixels and 2x text', (
       tester,
