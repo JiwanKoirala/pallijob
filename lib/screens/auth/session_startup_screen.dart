@@ -62,6 +62,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
   String? _activeUid;
   SessionDestination? _destination;
   GoogleLinkedProfile? _existingProfile;
+  String? _fullName;
   bool _authRouteOpen = false;
   String? _observedUid;
   String? _loginRole;
@@ -153,6 +154,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
       _activeUid = uid;
       _loginRole = loginRole;
       _destination = null;
+      _fullName = null;
       _loading = uid != null;
       _failed = false;
     });
@@ -179,6 +181,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
     String uid,
     SessionDestination destination, {
     GoogleLinkedProfile? profile,
+    String? fullName,
   }) {
     ++_restoreAttempt;
     _resetClaim();
@@ -186,6 +189,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
       _activeUid = uid;
       _destination = destination;
       _existingProfile = profile;
+      _fullName = profile?.fullName ?? fullName;
       _loginRole = null;
       _authRouteOpen = false;
       _loading = false;
@@ -199,7 +203,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
     _restore(uid);
   }
 
-  void _onCompleteProfile(String uid, String role) {
+  void _onCompleteProfile(String uid, String role, String? fullName) {
     if (_observedUid != null && _observedUid != uid) return;
     final destination = switch (role) {
       'student' => SessionDestination.student,
@@ -212,7 +216,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
     }
     // The form validated the active UID and either read a complete server
     // profile or awaited its commit. Email verification still runs here.
-    _openSession(uid, destination);
+    _openSession(uid, destination, fullName: fullName);
   }
 
   String? _prefillName(String? uid) {
@@ -451,6 +455,10 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
         SessionDestination.employer => buildDashboard(
           isEmployer: _isEmployer,
           sessionManaged: true,
+          fullName: _fullName,
+          onNameSaved: (name) {
+            if (mounted && _activeUid == uid) setState(() => _fullName = name);
+          },
           onReady: _reportUsable,
         ),
         SessionDestination.completeStudentProfile => AuthScreen(

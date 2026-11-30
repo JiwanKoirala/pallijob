@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/account_recovery.dart';
 import 'package:pallijob/screens/auth/google_account_link.dart';
+import 'package:pallijob/screens/auth/profile_requirements.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'cv/student_cv_screen.dart';
@@ -29,6 +30,7 @@ abstract interface class StudentProfileService {
   Future<void> saveProfile({
     required String visaStatus,
     required List<String> languages,
+    String? fullName,
   });
 }
 
@@ -82,6 +84,7 @@ class FirestoreStudentProfileService implements StudentProfileService {
   Future<void> saveProfile({
     required String visaStatus,
     required List<String> languages,
+    String? fullName,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -108,6 +111,7 @@ class FirestoreStudentProfileService implements StudentProfileService {
     await profileReference.update({
       'visaStatus': visaStatus,
       'languages': languages,
+      'fullName': ?fullName,
     });
   }
 
@@ -134,9 +138,11 @@ class StudentProfileScreen extends StatefulWidget {
   const StudentProfileScreen({
     super.key,
     this.profileService = const FirestoreStudentProfileService(),
+    this.onNameSaved,
   });
 
   final StudentProfileService profileService;
+  final ValueChanged<String>? onNameSaved;
 
   @override
   State<StudentProfileScreen> createState() => _StudentProfileScreenState();
@@ -144,6 +150,7 @@ class StudentProfileScreen extends StatefulWidget {
 
 class _StudentProfileScreenState extends State<StudentProfileScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _visaStatusController = TextEditingController();
   final _languagesController = TextEditingController();
 
@@ -161,6 +168,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
 
   @override
   void dispose() {
+    _nameController.dispose();
     _visaStatusController.dispose();
     _languagesController.dispose();
     super.dispose();
@@ -176,6 +184,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       if (!mounted) return;
       setState(() {
         _profile = profile;
+        _nameController.text = profile.fullName ?? '';
         _visaStatusController.text = profile.visaStatus;
         _languagesController.text = profile.languages.join(', ');
         _isLoading = false;
@@ -194,20 +203,26 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
+    final name = _nameController.text.trim();
+    final updatedName = name == (_profile?.fullName ?? '') ? null : name;
+
     final languages = _parseLanguages(_languagesController.text);
     setState(() {
       _isSaving = true;
       _saveError = null;
     });
+    final onNameSaved = widget.onNameSaved;
     try {
       await widget.profileService.saveProfile(
         visaStatus: _visaStatusController.text.trim(),
         languages: languages,
+        fullName: updatedName,
       );
+      if (updatedName != null) onNameSaved?.call(updatedName);
       if (!mounted) return;
       setState(() {
         _profile = StudentProfile(
-          fullName: _profile?.fullName,
+          fullName: updatedName ?? _profile?.fullName,
           email: _profile?.email,
           googleLinked: _profile?.googleLinked ?? false,
           visaStatus: _visaStatusController.text.trim(),
@@ -311,6 +326,26 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                 const SizedBox(height: 16),
                 _sectionHeading(context, 'Personal Details'),
                 const SizedBox(height: 8),
+                TextFormField(
+                  key: const ValueKey('student-full-name'),
+                  controller: _nameController,
+                  enabled: !_isSaving,
+                  textCapitalization: TextCapitalization.words,
+                  validator: (value) =>
+                      (value == null || value.isEmpty) &&
+                          _profile?.fullName == null
+                      ? null
+                      : hasRequiredProfileText(value)
+                      ? null
+                      : 'Enter your name.',
+                  onChanged: (_) => _clearSaveError(),
+                  decoration: _inputDecoration(
+                    label: 'Full Name',
+                    hint: 'Enter your name',
+                    icon: Icons.person_outline_rounded,
+                  ),
+                ),
+                const SizedBox(height: 12),
                 TextFormField(
                   key: const ValueKey('student-visa-status'),
                   controller: _visaStatusController,
@@ -481,13 +516,6 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       shape: OceanBlue.cardShape,
       child: Column(
         children: [
-          _accountRow(
-            context,
-            icon: Icons.person_outline_rounded,
-            label: 'Full Name',
-            value: profile.fullName ?? 'Not provided',
-          ),
-          divider,
           _accountRow(
             context,
             icon: Icons.email_outlined,

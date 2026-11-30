@@ -9,10 +9,14 @@ import '../student/student_dashboard_screen.dart' deferred as student;
 Widget buildDashboard({
   required bool isEmployer,
   bool sessionManaged = false,
+  String? fullName,
+  ValueChanged<String>? onNameSaved,
   VoidCallback? onReady,
 }) => _Dashboard(
   isEmployer: isEmployer,
   sessionManaged: sessionManaged,
+  fullName: fullName,
+  onNameSaved: onNameSaved,
   onReady: onReady,
 );
 
@@ -21,10 +25,14 @@ class _Dashboard extends StatefulWidget {
     required this.isEmployer,
     required this.sessionManaged,
     this.onReady,
+    this.fullName,
+    this.onNameSaved,
   });
 
   final bool isEmployer;
   final bool sessionManaged;
+  final String? fullName;
+  final ValueChanged<String>? onNameSaved;
   final VoidCallback? onReady;
 
   @override
@@ -78,9 +86,13 @@ class _DashboardState extends State<_Dashboard> {
       return widget.isEmployer
           ? employer.EmployerDashboardScreen(
               sessionManaged: widget.sessionManaged,
+              fullName: widget.fullName,
+              onNameSaved: widget.onNameSaved,
             )
           : student.StudentDashboardScreen(
               sessionManaged: widget.sessionManaged,
+              fullName: widget.fullName,
+              onNameSaved: widget.onNameSaved,
             );
     },
   );

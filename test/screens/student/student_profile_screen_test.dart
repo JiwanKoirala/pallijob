@@ -14,6 +14,38 @@ const studentProfile = StudentProfile(
 );
 
 void main() {
+  testWidgets('reports the new name only after profile save succeeds', (
+    tester,
+  ) async {
+    final pending = Completer<void>();
+    final service = _FakeStudentProfileService(
+      Future.value(studentProfile),
+      onSave: () => pending.future,
+    );
+    final names = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentProfileScreen(
+          profileService: service,
+          onNameSaved: names.add,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final nameField = find.byKey(const ValueKey('student-full-name'));
+    await tester.ensureVisible(nameField);
+    await tester.enterText(nameField, 'Updated Person');
+    final save = find.byKey(const ValueKey('save-student-profile'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pump();
+    expect(service.savedFullName, 'Updated Person');
+    expect(names, isEmpty);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(names, ['Updated Person']);
+  });
+
   testWidgets('shows loading state while the profile is loading', (
     tester,
   ) async {
@@ -120,25 +152,27 @@ void main() {
     expect(find.text('Student'), findsOneWidget);
   });
 
-  testWidgets('keeps all three account values read-only and out of updates', (
-    tester,
-  ) async {
-    final service = _FakeStudentProfileService(Future.value(studentProfile));
-    await _pumpProfile(tester, service);
-    expect(find.text('Full Name'), findsOneWidget);
-    expect(find.text('Email'), findsOneWidget);
-    expect(find.text('Account Type'), findsOneWidget);
-    expect(find.byIcon(Icons.lock_outline), findsNWidgets(3));
-    expect(find.text('Student'), findsOneWidget);
-    expect(find.byType(TextFormField), findsNWidgets(2));
+  testWidgets(
+    'keeps account metadata read-only and leaves an unchanged name out of updates',
+    (tester) async {
+      final service = _FakeStudentProfileService(Future.value(studentProfile));
+      await _pumpProfile(tester, service);
+      expect(find.text('Full Name'), findsOneWidget);
+      expect(find.text('Email'), findsOneWidget);
+      expect(find.text('Account Type'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_outline), findsNWidgets(2));
+      expect(find.text('Student'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNWidgets(3));
 
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('save-student-profile')),
-    );
-    await tester.tap(find.byKey(const ValueKey('save-student-profile')));
-    await tester.pumpAndSettle();
-    expect(service.updatedFieldNames, {'visaStatus', 'languages'});
-  });
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('save-student-profile')),
+      );
+      await tester.tap(find.byKey(const ValueKey('save-student-profile')));
+      await tester.pumpAndSettle();
+      expect(service.updatedFieldNames, {'visaStatus', 'languages'});
+      expect(service.savedFullName, isNull);
+    },
+  );
 
   testWidgets('shows a clear access error for a non-student role', (
     tester,
@@ -310,6 +344,7 @@ class _FakeStudentProfileService implements StudentProfileService {
   final Future<StudentProfile> loadResult;
   final Future<void> Function()? onSave;
   int saveCalls = 0;
+  String? savedFullName;
   String? savedVisaStatus;
   List<String>? savedLanguages;
 
@@ -320,10 +355,12 @@ class _FakeStudentProfileService implements StudentProfileService {
 
   @override
   Future<void> saveProfile({
+    String? fullName,
     required String visaStatus,
     required List<String> languages,
   }) async {
     saveCalls++;
+    savedFullName = fullName;
     savedVisaStatus = visaStatus;
     savedLanguages = languages;
     await onSave?.call();

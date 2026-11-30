@@ -37,7 +37,8 @@ class AuthScreen extends StatefulWidget {
   final String? profileSetupUid;
   final GoogleLinkedProfile? existingProfile;
   final String? prefillName;
-  final void Function(String uid, String role)? onCompleteProfile;
+  final void Function(String uid, String role, String? fullName)?
+  onCompleteProfile;
   final bool profileRoleLocked;
   final Future<void> Function(String uid)? onProfileSignOut;
   final VoidCallback? onBack;
@@ -623,6 +624,7 @@ class _AuthScreenState extends State<AuthScreen> {
       _showSuccess(
         identity.uid,
         authenticatedRole: role,
+        fullName: profile.fullName,
         completeProfile: true,
       );
     } on FirebaseAuthException catch (error) {
@@ -790,12 +792,17 @@ class _AuthScreenState extends State<AuthScreen> {
           );
           return;
         }
-        final role = await _persistProfile(
+        final savedProfile = await _persistProfile(
           activeUid,
           activeEmail ?? _emailController.text.trim().toLowerCase(),
         );
-        if (!mounted || role == null) return;
-        _showSuccess(activeUid, authenticatedRole: role, completeProfile: true);
+        if (!mounted || savedProfile == null) return;
+        _showSuccess(
+          activeUid,
+          authenticatedRole: savedProfile.role,
+          fullName: savedProfile.fullName,
+          completeProfile: true,
+        );
         return;
       }
 
@@ -835,7 +842,7 @@ class _AuthScreenState extends State<AuthScreen> {
         }
 
         if (!mounted) return;
-        _showSuccess(user.uid);
+        _showSuccess(user.uid, fullName: _fullNameController.text.trim());
         return;
       }
 
@@ -923,7 +930,10 @@ class _AuthScreenState extends State<AuthScreen> {
 
       if (!mounted) return;
       TextInput.finishAutofillContext();
-      _showSuccess(user.uid);
+      _showSuccess(
+        user.uid,
+        fullName: GoogleLinkedProfile.fromData(profile.data()!).fullName,
+      );
     } on FirebaseAuthException catch (error) {
       _showMessage(_authErrorMessage(error));
     } on TimeoutException {
@@ -985,13 +995,13 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<String?> _persistProfile(String uid, String email) async {
+  Future<GoogleLinkedProfile?> _persistProfile(String uid, String email) async {
     const timeout = Duration(seconds: 15);
     final role = _isStudent ? 'student' : 'employer';
     final name = _fullNameController.text.trim();
     final business = _isStudent ? null : _businessNameController.text.trim();
     if (_profileRoleLocked) {
-      await _googleAuth
+      final savedName = await _googleAuth
           .completeExistingProfile(
             uid: uid,
             role: role,
@@ -999,7 +1009,7 @@ class _AuthScreenState extends State<AuthScreen> {
             businessName: business,
           )
           .timeout(timeout);
-      return role;
+      return GoogleLinkedProfile(role: role, fullName: savedName);
     }
     try {
       await _googleAuth
@@ -1011,13 +1021,13 @@ class _AuthScreenState extends State<AuthScreen> {
             businessName: business,
           )
           .timeout(timeout);
-      return role;
+      return GoogleLinkedProfile(role: role, fullName: name);
     } on GoogleProfileAlreadyExists {
       // A previous attempt or another tab may have committed the profile.
       final existing = await _googleAuth.loadProfile(uid).timeout(timeout);
       if (!mounted) return null;
       if (existing == null) rethrow;
-      if (existing.isComplete) return existing.role;
+      if (existing.isComplete) return existing;
       if (existing.role != 'student' && existing.role != 'employer') rethrow;
       _repairExisting(existing, uid);
       _showMessage(
@@ -1056,22 +1066,27 @@ class _AuthScreenState extends State<AuthScreen> {
     String uid, {
     String? authenticatedRole,
     bool completeProfile = false,
+    String? fullName,
   }) {
     final isCurrentUser =
         widget.isAuthenticatedUid?.call(uid) ??
         FirebaseAuth.instance.currentUser?.uid == uid;
     if (_isSigningOut || !isCurrentUser) return;
     final role = authenticatedRole ?? (_isStudent ? 'student' : 'employer');
-    final onAuthenticated = completeProfile
-        ? widget.onCompleteProfile ?? widget.onAuthenticated
-        : widget.onAuthenticated;
+    final onCompleteProfile = widget.onCompleteProfile;
+    if (completeProfile && onCompleteProfile != null) {
+      onCompleteProfile(uid, role, fullName);
+      return;
+    }
+    final onAuthenticated = widget.onAuthenticated;
     if (onAuthenticated != null) {
       onAuthenticated(uid, role);
       return;
     }
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
-        builder: (_) => buildDashboard(isEmployer: role == 'employer'),
+        builder: (_) =>
+            buildDashboard(isEmployer: role == 'employer', fullName: fullName),
       ),
       (_) => false,
     );

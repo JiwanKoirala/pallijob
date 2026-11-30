@@ -19,7 +19,8 @@ class WelcomeScreen extends StatefulWidget {
   final ValueChanged<bool>? onAuthRouteChanged;
   final String? profileSetupUid;
   final String? prefillName;
-  final void Function(String uid, String role)? onCompleteProfile;
+  final void Function(String uid, String role, String? fullName)?
+  onCompleteProfile;
   final Future<void> Function(String uid)? onProfileSignOut;
 
   @override

@@ -1,7 +1,29 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-enum JobInformationField { title, description, requirements }
+import '../../translation/browser_translator.dart';
+import '../../translation/browser_translator_session.dart';
+
+enum JobInformationField {
+  title,
+  description,
+  requirements,
+  location,
+  schedule,
+}
+
+enum JobTranslationDirection {
+  koreanToEnglish('ko', 'en'),
+  englishToKorean('en', 'ko');
+
+  const JobTranslationDirection(this.source, this.target);
+
+  final String source;
+  final String target;
+}
+
+bool containsKorean(String value) =>
+    RegExp(r'[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]').hasMatch(value);
 
 enum JobTranslationProgress { checkingModels, downloadingModels, translating }
 
@@ -10,9 +32,15 @@ typedef JobTranslationProgressCallback = void Function(
 );
 
 class JobTranslationRequest {
-  const JobTranslationRequest({required this.originalContent});
+  const JobTranslationRequest({
+    required this.originalContent,
+    this.direction = JobTranslationDirection.koreanToEnglish,
+    this.cacheOnWeb = true,
+  });
 
   final Map<JobInformationField, String> originalContent;
+  final JobTranslationDirection direction;
+  final bool cacheOnWeb;
 }
 
 class TranslatedJobContent {
@@ -38,13 +66,16 @@ class PlatformJobTranslationService implements JobTranslationService {
   final MethodChannel channel;
   final TargetPlatform? platform;
 
+  static final _browser = BrowserJobTranslationService();
+
   @override
   Future<TranslatedJobContent> translate(
     JobTranslationRequest request, {
     JobTranslationProgressCallback? onProgress,
   }) async {
+    if (kIsWeb) return _browser.translate(request, onProgress: onProgress);
     final platform = this.platform ?? defaultTargetPlatform;
-    if (kIsWeb ||
+    if (request.direction != JobTranslationDirection.koreanToEnglish ||
         (platform != TargetPlatform.iOS &&
             platform != TargetPlatform.android)) {
       throw const JobTranslationUnsupportedPlatformException();
@@ -99,6 +130,148 @@ class PlatformJobTranslationService implements JobTranslationService {
         );
       }
       throw JobTranslationPlatformException(error.message ?? error.code);
+    }
+  }
+}
+
+typedef _TranslationKey = ({JobTranslationDirection direction, String text});
+
+class BrowserJobTranslationService implements JobTranslationService {
+  BrowserJobTranslationService({
+    bool Function()? isSupported,
+    this.availability = browserTranslationAvailability,
+    this.create = createBrowserTranslator,
+  }) : _isSupported = isSupported ?? (() => browserTranslatorSupported);
+
+  final bool Function() _isSupported;
+  final Future<String> Function(String, String) availability;
+  final Future<BrowserTranslatorSession> Function(String, String) create;
+  final _cache = <_TranslationKey, String>{};
+  final _pending = <_TranslationKey, Future<String>>{};
+  static const _cacheLimit = 128;
+  static const _setupLimit = Duration(minutes: 2);
+  static const _translationLimit = Duration(seconds: 30);
+
+  @override
+  Future<TranslatedJobContent> translate(
+    JobTranslationRequest request, {
+    JobTranslationProgressCallback? onProgress,
+  }) async {
+    if (request.originalContent.isEmpty) {
+      throw const JobTranslationContentMissingException();
+    }
+
+    final direction = request.direction;
+    final texts = request.originalContent.values.toSet();
+    final results = <String, Future<String>>{};
+    final missing = <String>[];
+    for (final text in texts) {
+      final key = (direction: direction, text: text);
+      if (direction == JobTranslationDirection.koreanToEnglish &&
+          !containsKorean(text)) {
+        results[text] = Future.value(text);
+      } else if (request.cacheOnWeb && _cache.containsKey(key)) {
+        results[text] = Future.value(_cache[key]!);
+      } else if (request.cacheOnWeb && _pending.containsKey(key)) {
+        results[text] = _pending[key]!;
+      } else {
+        missing.add(text);
+      }
+    }
+
+    if (missing.isNotEmpty) {
+      final batch = _translateBatch(direction, missing, onProgress);
+      for (final text in missing) {
+        final key = (direction: direction, text: text);
+        final result = batch.then((values) {
+          final translated = values[text]!;
+          if (request.cacheOnWeb) {
+            _cache[key] = translated;
+            if (_cache.length > _cacheLimit) _cache.remove(_cache.keys.first);
+          }
+          return translated;
+        });
+        if (request.cacheOnWeb) {
+          _pending[key] = result.whenComplete(() {
+            _pending.remove(key);
+          });
+          results[text] = _pending[key]!;
+        } else {
+          results[text] = result;
+        }
+      }
+    }
+
+    return TranslatedJobContent(
+      content: Map.unmodifiable(
+        Map.fromEntries(
+          await Future.wait(
+            request.originalContent.entries.map(
+              (entry) async => MapEntry(entry.key, await results[entry.value]!),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<Map<String, String>> _translateBatch(
+    JobTranslationDirection direction,
+    List<String> texts,
+    JobTranslationProgressCallback? onProgress,
+  ) async {
+    if (!_isSupported()) {
+      throw const JobTranslationUnsupportedPlatformException();
+    }
+
+    onProgress?.call(JobTranslationProgress.checkingModels);
+    final status = await availability(
+      direction.source,
+      direction.target,
+    ).timeout(_translationLimit);
+    if (status == 'unavailable') {
+      throw const JobTranslationUnsupportedPlatformException();
+    }
+    final needsDownload = status == 'downloadable' || status == 'downloading';
+    if (needsDownload) {
+      onProgress?.call(JobTranslationProgress.downloadingModels);
+    }
+
+    final creation = create(direction.source, direction.target);
+    final BrowserTranslatorSession session;
+    try {
+      session = await creation.timeout(
+        _setupLimit,
+        onTimeout: () {
+          // The browser may finish a download after the application's deadline.
+          creation.then<void>((session) => session.close(), onError: (_, _) {});
+          throw const JobTranslationModelDownloadException('ko/en');
+        },
+      );
+    } catch (error) {
+      if (needsDownload) {
+        throw JobTranslationModelDownloadException('ko/en', cause: error);
+      }
+      rethrow;
+    }
+
+    try {
+      onProgress?.call(JobTranslationProgress.translating);
+      return Map.fromEntries(
+        await Future.wait(
+          texts.map((text) async {
+            final result =
+                (await session.translate(text).timeout(_translationLimit))
+                    .trim();
+            if (result.isEmpty || result == text.trim()) {
+              throw const JobTranslationIncompleteException();
+            }
+            return MapEntry(text, result);
+          }),
+        ),
+      );
+    } finally {
+      session.close();
     }
   }
 }

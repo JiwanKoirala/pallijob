@@ -71,7 +71,7 @@ abstract interface class GoogleAuthService {
     required String? businessName,
   });
 
-  Future<void> completeExistingProfile({
+  Future<String> completeExistingProfile({
     required String uid,
     required String role,
     required String fullName,
@@ -189,7 +189,7 @@ class FirebaseGoogleAuthService implements GoogleAuthService {
   }
 
   @override
-  Future<void> completeExistingProfile({
+  Future<String> completeExistingProfile({
     required String uid,
     required String role,
     required String fullName,
@@ -200,6 +200,7 @@ class FirebaseGoogleAuthService implements GoogleAuthService {
       throw const FormatException('The signed-in account changed.');
     }
     final reference = _firestore.collection('users').doc(uid);
+    var savedName = fullName;
     await _firestore.runTransaction((transaction) async {
       final existing = await transaction.get(reference);
       final data = existing.data();
@@ -208,9 +209,10 @@ class FirebaseGoogleAuthService implements GoogleAuthService {
       }
       final patch = <String, Object>{};
       final currentName = data['fullName'];
-      if (!hasRequiredProfileText(currentName)) {
-        patch['fullName'] = fullName;
-      }
+      savedName = hasRequiredProfileText(currentName)
+          ? currentName as String
+          : fullName;
+      if (savedName != currentName) patch['fullName'] = savedName;
       if (role == 'employer') {
         final currentBusiness = data['businessName'];
         if (!hasRequiredProfileText(currentBusiness)) {
@@ -229,6 +231,7 @@ class FirebaseGoogleAuthService implements GoogleAuthService {
     if (_auth.currentUser?.uid != uid) {
       throw const FormatException('The signed-in account changed.');
     }
+    return savedName;
   }
 
   @override

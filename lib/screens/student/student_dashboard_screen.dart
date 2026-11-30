@@ -21,6 +21,8 @@ class StudentDashboardScreen extends StatefulWidget {
     super.key,
     this.notificationsService,
     this.sessionManaged = false,
+    this.fullName,
+    this.onNameSaved,
     this.communityService = const FirestoreCommunityService(),
     this.latestJobsStream,
     this.signOut,
@@ -28,6 +30,8 @@ class StudentDashboardScreen extends StatefulWidget {
 
   final InAppNotificationsService? notificationsService;
   final bool sessionManaged;
+  final String? fullName;
+  final ValueChanged<String>? onNameSaved;
   final CommunityService communityService;
   final Stream<List<StudentJobListing>>? latestJobsStream;
   final Future<void> Function()? signOut;
@@ -37,6 +41,18 @@ class StudentDashboardScreen extends StatefulWidget {
 }
 
 class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
+  String? _editedName;
+
+  void _onNameSaved(String name) {
+    if (!mounted) return;
+    final updateSession = widget.onNameSaved;
+    if (updateSession != null) {
+      updateSession(name);
+    } else {
+      setState(() => _editedName = name);
+    }
+  }
+
   static const _previewLimit = 4;
   late final Stream<List<StudentJobListing>> _latestJobs =
       widget.latestJobsStream ?? watchStudentJobs(limit: _previewLimit);
@@ -72,7 +88,8 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
           IconButton(
             tooltip: 'My Profile',
             style: actionStyle,
-            onPressed: () => _open(const StudentProfileScreen()),
+            onPressed: () =>
+                _open(StudentProfileScreen(onNameSaved: _onNameSaved)),
             icon: const Icon(Icons.account_circle_outlined),
           ),
           IconButton(
@@ -92,13 +109,21 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final gutter = constraints.maxWidth < 400 ? 16.0 : 24.0;
+                final hero = _DashboardHero(
+                  onSearch: _openListings,
+                  fullName: _editedName ?? widget.fullName,
+                );
+                final scrollHero =
+                    constraints.maxHeight < 420 &&
+                    MediaQuery.textScalerOf(context).scale(14) >= 21;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
-                      child: _DashboardHero(onSearch: _openListings),
-                    ),
+                    if (!scrollHero)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
+                        child: hero,
+                      ),
                     Expanded(
                       child: StreamBuilder<List<StudentJobListing>>(
                         stream: _latestJobs,
@@ -112,6 +137,11 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                               20,
                             ),
                             children: [
+                              if (scrollHero)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: hero,
+                                ),
                               Text('Learn & Prepare', style: headingStyle),
                               const SizedBox(height: 8),
                               _LearningEntryCard(
@@ -272,7 +302,9 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
 }
 
 class _DashboardHero extends StatelessWidget {
-  const _DashboardHero({required this.onSearch});
+  const _DashboardHero({required this.onSearch, this.fullName});
+
+  final String? fullName;
 
   final VoidCallback onSearch;
 
@@ -301,7 +333,11 @@ class _DashboardHero extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Welcome!',
+                  fullName?.trim().isNotEmpty == true
+                      ? 'Welcome, ${fullName!.trim()}!'
+                      : 'Welcome!',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     color: OceanBlue.surface,
                     fontWeight: FontWeight.w800,
@@ -309,6 +345,14 @@ class _DashboardHero extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Find your next opportunity in Korea.',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: OceanBlue.surface),
           ),
           const SizedBox(height: 10),
           FilledButton.icon(
