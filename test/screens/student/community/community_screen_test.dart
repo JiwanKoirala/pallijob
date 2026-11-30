@@ -36,6 +36,30 @@ void main() {
     expect(find.byTooltip('My Profile'), findsOneWidget);
   });
 
+  testWidgets('desktop Community shortcut opens the existing feed', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentDashboardScreen(
+          latestJobsStream: Stream.value(const []),
+          communityService: _FakeCommunityService(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Community'), findsNWidgets(2));
+    await tester.tap(find.widgetWithText(Card, 'Community'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Community'), findsOneWidget);
+    expect(find.text('No posts yet.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pagination, filtering and detail use the matching request', (
     tester,
   ) async {

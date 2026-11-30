@@ -11,6 +11,7 @@ import 'package:pallijob/screens/student/student_job_matching.dart';
 import 'package:pallijob/screens/student/job_translation_service.dart';
 import 'package:pallijob/screens/student/student_visa_eligibility_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/widgets/ocean_page_frame.dart';
 
 AppBar _jobAppBar(String title) => AppBar(
   title: FittedBox(
@@ -125,6 +126,9 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
 
           return LayoutBuilder(
             builder: (context, constraints) {
+              final contentWidth = MediaQuery.sizeOf(context).width >= 768
+                  ? 680.0
+                  : 480.0;
               final horizontalPadding = constraints.maxWidth < 400
                   ? 16.0
                   : 24.0;
@@ -201,7 +205,7 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                   if (index == 0) {
                     return Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 480),
+                        constraints: BoxConstraints(maxWidth: contentWidth),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -346,7 +350,7 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                   final job = filteredJobs[index - 1];
                   return Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 480),
+                      constraints: BoxConstraints(maxWidth: contentWidth),
                       child: _JobCard(
                         job: job,
                         matchCount:
@@ -370,7 +374,7 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
             },
           );
         },
-      ),
+      ).withOceanPageFrame(),
     );
   }
 
@@ -829,7 +833,11 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
               ),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width >= 768
+                        ? 680
+                        : 480,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1053,7 +1061,7 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
             );
           },
         ),
-      ),
+      ).withOceanPageFrame(),
     );
   }
 

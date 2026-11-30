@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/welcome_screen.dart';
 import 'package:pallijob/screens/auth/google_auth_service.dart';
+import 'package:pallijob/screens/dashboard/desktop_dashboard_frame.dart';
 import 'package:pallijob/screens/notifications/in_app_notification_service.dart';
 import 'package:pallijob/screens/notifications/in_app_notifications_screen.dart';
 import 'package:pallijob/screens/student/community/community_screen.dart';
@@ -65,6 +66,10 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
       minimumSize: const Size.square(48),
     );
 
+    final width = MediaQuery.sizeOf(context).width;
+    final showCommunityLabel =
+        width >= 348 && MediaQuery.textScalerOf(context).scale(14) <= 22;
+
     return Scaffold(
       backgroundColor: OceanBlue.background,
       appBar: AppBar(
@@ -73,17 +78,39 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
         surfaceTintColor: Colors.transparent,
         foregroundColor: OceanBlue.navy,
         actions: [
-          IconButton(
-            tooltip: 'Community',
-            style: actionStyle.copyWith(
-              foregroundColor: const WidgetStatePropertyAll(OceanBlue.primary),
-              backgroundColor: const WidgetStatePropertyAll(
-                OceanBlue.background,
+          Tooltip(
+            message: 'Community',
+            excludeFromSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Semantics(
+                label: 'Community',
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: OceanBlue.navy,
+                    backgroundColor: OceanBlue.selection,
+                    minimumSize: const Size.square(48),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  onPressed: _openCommunity,
+                  child: ExcludeSemantics(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.groups_rounded,
+                          color: OceanBlue.primary,
+                        ),
+                        if (showCommunityLabel) ...[
+                          const SizedBox(width: 6),
+                          const Text('Community'),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-            onPressed: () =>
-                _open(CommunityScreen(service: widget.communityService)),
-            icon: const Icon(Icons.forum_outlined),
           ),
           IconButton(
             tooltip: 'My Profile',
@@ -103,119 +130,162 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
       body: SafeArea(
         top: false,
         bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 528),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final gutter = constraints.maxWidth < 400 ? 16.0 : 24.0;
-                final hero = _DashboardHero(
-                  onSearch: _openListings,
-                  fullName: _editedName ?? widget.fullName,
-                );
-                final scrollHero =
-                    constraints.maxHeight < 420 &&
-                    MediaQuery.textScalerOf(context).scale(14) >= 21;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!scrollHero)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
-                        child: hero,
-                      ),
-                    Expanded(
-                      child: StreamBuilder<List<StudentJobListing>>(
-                        stream: _latestJobs,
-                        builder: (context, snapshot) {
-                          final jobs = snapshot.data ?? const [];
-                          return ListView(
-                            padding: EdgeInsets.fromLTRB(
-                              gutter,
-                              16,
-                              gutter,
-                              20,
-                            ),
-                            children: [
-                              if (scrollHero)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 16),
-                                  child: hero,
-                                ),
-                              Text('Learn & Prepare', style: headingStyle),
-                              const SizedBox(height: 8),
-                              _LearningEntryCard(
-                                title: 'Interview Prep',
-                                icon: Icons.record_voice_over_outlined,
-                                onTap: () =>
-                                    _open(const StudentInterviewPrepScreen()),
-                              ),
-                              const SizedBox(height: 8),
-                              _LearningEntryCard(
-                                title: 'Korean Work Culture',
-                                icon: Icons.menu_book_outlined,
-                                onTap: () =>
-                                    _open(const StudentLearningScreen()),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Latest Jobs',
-                                      style: headingStyle,
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: _openListings,
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: OceanBlue.primary,
-                                    ),
-                                    child: const Text('See all'),
-                                  ),
-                                ],
-                              ),
-                              if (snapshot.hasError)
-                                const _JobsMessage(
-                                  icon: Icons.cloud_off_outlined,
-                                  message: 'Could not load jobs.',
-                                )
-                              else if (snapshot.connectionState ==
-                                  ConnectionState.waiting)
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 16),
-                                  child: Center(
-                                    child: CircularProgressIndicator(
-                                      color: OceanBlue.primary,
-                                      semanticsLabel: 'Loading jobs',
-                                    ),
-                                  ),
-                                )
-                              else if (jobs.isEmpty)
-                                const _JobsMessage(
-                                  icon: Icons.work_outline_rounded,
-                                  message: 'No jobs available yet.',
-                                )
-                              else
-                                for (final job in jobs.take(_previewLimit))
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: _LatestJobCard(
-                                      job: job,
-                                      onTap: () => _open(
-                                        StudentJobDetailsScreen(job: job),
-                                      ),
-                                    ),
-                                  ),
-                            ],
-                          );
-                        },
-                      ),
+        child: DesktopDashboardFrame(
+          mobileWidth: 528,
+          leading: DashboardBrandPanel(
+            heading: 'Work & Learn in ',
+            accent: 'Korea',
+            description:
+                'Find part-time opportunities, prepare for work, and '
+                'grow your experience in Korea.',
+            shortcuts: [
+              DashboardShortcut(
+                title: 'Jobs',
+                description: 'Browse part-time opportunities.',
+                icon: Icons.work_rounded,
+                onTap: _openListings,
+              ),
+              DashboardShortcut(
+                title: 'Learning Resources',
+                description: 'Get to know Korean workplace culture.',
+                icon: Icons.school_rounded,
+                onTap: _openLearning,
+              ),
+            ],
+          ),
+          trailing: Column(
+            children: [
+              DashboardShortcut(
+                title: 'Community',
+                description: 'Connect with fellow international students.',
+                icon: Icons.groups_rounded,
+                onTap: _openCommunity,
+              ),
+              DashboardShortcut(
+                title: 'Translation',
+                description:
+                    'Browse job listings and read details in English '
+                    'on supported devices.',
+                icon: Icons.translate_rounded,
+                onTap: _openListings,
+              ),
+              DashboardShortcut(
+                title: 'Work Preparation',
+                description: 'Practice interviews for work in Korea.',
+                icon: Icons.record_voice_over_rounded,
+                onTap: _openInterview,
+              ),
+              DashboardShortcut(
+                title: 'Work & Visa Guide',
+                description: 'Understand work authorization requirements.',
+                icon: Icons.fact_check_outlined,
+                onTap: _openWorkGuide,
+              ),
+            ],
+          ),
+          builder: (context, desktop) => LayoutBuilder(
+            builder: (context, constraints) {
+              final gutter = constraints.maxWidth < 400 ? 16.0 : 24.0;
+              final hero = _DashboardHero(
+                onSearch: _openListings,
+                fullName: _editedName ?? widget.fullName,
+              );
+              final scrollHero =
+                  desktop ||
+                  (constraints.maxHeight < 420 &&
+                      MediaQuery.textScalerOf(context).scale(14) >= 21);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!scrollHero)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
+                      child: hero,
                     ),
-                  ],
-                );
-              },
-            ),
+                  Expanded(
+                    child: StreamBuilder<List<StudentJobListing>>(
+                      stream: _latestJobs,
+                      builder: (context, snapshot) {
+                        final jobs = snapshot.data ?? const [];
+                        return ListView(
+                          padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 20),
+                          children: [
+                            if (scrollHero)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: hero,
+                              ),
+                            Text('Learn & Prepare', style: headingStyle),
+                            const SizedBox(height: 8),
+                            _LearningEntryCard(
+                              title: 'Interview Prep',
+                              icon: Icons.record_voice_over_outlined,
+                              onTap: _openInterview,
+                            ),
+                            const SizedBox(height: 8),
+                            _LearningEntryCard(
+                              title: 'Korean Work Culture',
+                              icon: Icons.menu_book_outlined,
+                              onTap: _openLearning,
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Latest Jobs',
+                                    style: headingStyle,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: _openListings,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: OceanBlue.primary,
+                                  ),
+                                  child: const Text('See all'),
+                                ),
+                              ],
+                            ),
+                            if (snapshot.hasError)
+                              const _JobsMessage(
+                                icon: Icons.cloud_off_outlined,
+                                message: 'Could not load jobs.',
+                              )
+                            else if (snapshot.connectionState ==
+                                ConnectionState.waiting)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 16),
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    color: OceanBlue.primary,
+                                    semanticsLabel: 'Loading jobs',
+                                  ),
+                                ),
+                              )
+                            else if (jobs.isEmpty)
+                              const _JobsMessage(
+                                icon: Icons.work_outline_rounded,
+                                message: 'No jobs available yet.',
+                              )
+                            else
+                              for (final job in jobs.take(_previewLimit))
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: _LatestJobCard(
+                                    job: job,
+                                    onTap: () => _open(
+                                      StudentJobDetailsScreen(job: job),
+                                    ),
+                                  ),
+                                ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -229,23 +299,23 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
           TextStyle(color: OceanBlue.navy, fontSize: 11, height: 1.1),
         ),
         onDestinationSelected: _openDestination,
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.work_outline_rounded),
             selectedIcon: Icon(Icons.work_rounded, color: OceanBlue.primary),
             label: 'Jobs',
           ),
           NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            label: 'Apps',
+            icon: const Icon(Icons.assignment_outlined),
+            label: width >= 600 ? 'Applications' : 'Apps',
             tooltip: 'My Applications',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.notifications_none_rounded),
             label: 'Alerts',
             tooltip: 'Notifications',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.info_outline_rounded),
             label: 'Work FAQ',
             tooltip: 'Work Information & FAQ',
@@ -261,6 +331,15 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
   }
 
   void _openListings() => _open(const StudentJobListingsScreen());
+
+  void _openCommunity() =>
+      _open(CommunityScreen(service: widget.communityService));
+
+  void _openLearning() => _open(const StudentLearningScreen());
+
+  void _openInterview() => _open(const StudentInterviewPrepScreen());
+
+  void _openWorkGuide() => _open(const StudentWorkInformationScreen());
 
   void _openDestination(int index) {
     switch (index) {
@@ -278,7 +357,7 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
           ),
         );
       case 3:
-        _open(const StudentWorkInformationScreen());
+        _openWorkGuide();
     }
   }
 

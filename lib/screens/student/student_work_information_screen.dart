@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/widgets/ocean_page_frame.dart';
 
 typedef ExternalResourceLauncher = Future<bool> Function(Uri uri);
 
@@ -155,7 +156,7 @@ class _StudentWorkInformationScreenState
             warning: true,
           ),
         ],
-      ),
+      ).withOceanPageFrame(),
     );
   }
 

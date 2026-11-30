@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/widgets/ocean_page_frame.dart';
 
 import 'community_post.dart';
 import 'community_service.dart';
@@ -432,11 +433,13 @@ class _CommunityScaffold extends StatelessWidget {
       top: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 528),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width >= 768 ? 688 : 528,
+          ),
           child: child,
         ),
       ),
-    ),
+    ).withOceanPageFrame(),
   );
 }
 
