@@ -180,6 +180,7 @@ void main() {
             JobInformationField.description:
                 'Assist with drink preparation and customer service.',
             JobInformationField.requirements: 'Friendly and reliable.',
+            JobInformationField.location: 'Seoul',
           },
         ),
       ),
@@ -199,6 +200,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Friendly and reliable.'), findsOneWidget);
+    expect(find.text('Seoul'), findsOneWidget);
+    expect(find.text('서울'), findsNothing);
     expect(
       find.textContaining('original listing is unchanged'),
       findsOneWidget,
@@ -207,6 +210,7 @@ void main() {
       JobInformationField.title,
       JobInformationField.description,
       JobInformationField.requirements,
+      JobInformationField.location,
     });
 
     await tester.tap(find.text('Original'));
@@ -214,6 +218,7 @@ void main() {
     expect(find.text('카페 보조'), findsOneWidget);
     expect(find.text('음료 준비와 고객 응대를 돕습니다.'), findsOneWidget);
     expect(find.text('친절하고 성실한 분'), findsOneWidget);
+    expect(find.text('서울'), findsOneWidget);
     expect(service.calls, 1);
   });
 
@@ -284,6 +289,7 @@ void main() {
           JobInformationField.title: 'Cafe Assistant',
           JobInformationField.description: 'Assist at a cafe.',
           JobInformationField.requirements: 'Friendly.',
+          JobInformationField.location: 'Seoul',
         },
       ),
     );
@@ -324,6 +330,7 @@ void main() {
             JobInformationField.title: '카페 보조',
             JobInformationField.description: 'Assist at a cafe.',
             JobInformationField.requirements: 'Friendly and reliable.',
+            JobInformationField.location: 'Seoul',
           },
         ),
       ),
@@ -357,6 +364,7 @@ void main() {
             JobInformationField.title: 'Cafe Assistant',
             JobInformationField.description: 'Assist at a cafe.',
             JobInformationField.requirements: 'Friendly.',
+            JobInformationField.location: 'Seoul',
           },
         ),
       ),
@@ -384,6 +392,57 @@ void main() {
     expect(service.calls, 2);
     expect(find.text('Cafe Assistant'), findsOneWidget);
   });
+
+  testWidgets(
+    'discards an in-flight translation after listing content changes',
+    (tester) async {
+      final stale = Completer<TranslatedJobContent>();
+      final service = _FakeJobTranslationService.sequence([
+        stale.future,
+        Future.value(
+          const TranslatedJobContent(
+            content: {
+              JobInformationField.title: 'Cafe Assistant',
+              JobInformationField.description: 'Help with drinks.',
+              JobInformationField.requirements: 'Friendly.',
+              JobInformationField.location: 'Seoul',
+              JobInformationField.schedule: 'Weekends, 9 am',
+            },
+          ),
+        ),
+      ]);
+      await _pumpDetails(tester, translationService: service);
+      await tester.tap(find.text('English'));
+      await tester.pump();
+      await _pumpDetails(
+        tester,
+        translationService: service,
+        job: const StudentJobListing(
+          id: 'job-translation',
+          title: '카페 보조',
+          description: '주말 음료 준비를 돕습니다.',
+          location: '서울',
+          requirements: '친절한 분',
+          employerId: 'employer-1',
+          createdAt: null,
+          schedule: '주말 오전 9시',
+        ),
+      );
+      stale.complete(
+        const TranslatedJobContent(
+          content: {JobInformationField.title: 'Stale title'},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('주말 오전 9시'), findsOneWidget);
+      expect(find.text('Stale title'), findsNothing);
+      await tester.tap(find.text('English'));
+      await tester.pumpAndSettle();
+      expect(find.text('Weekends, 9 am'), findsOneWidget);
+      expect(find.text('Seoul'), findsOneWidget);
+      expect(service.calls, 2);
+    },
+  );
 
   testWidgets('handles missing translatable content without provider call', (
     tester,

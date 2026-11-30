@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, mapEquals;
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/employer/employer_presentation.dart';
 import 'package:pallijob/screens/job_posting_terms.dart';
@@ -771,6 +772,7 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
   bool _showEnglish = false;
   bool _isTranslating = false;
   bool _translationRequested = false;
+  int _translationGeneration = 0;
   TranslatedJobContent? _translatedContent;
   Object? _translationError;
   JobTranslationProgress _translationProgress =
@@ -865,7 +867,10 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
                                   const SizedBox(width: 6),
                                   Expanded(
                                     child: Text(
-                                      widget.job.location,
+                                      _displayContent(
+                                        JobInformationField.location,
+                                        widget.job.location,
+                                      ),
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodyLarge
@@ -970,7 +975,12 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
                                 english: 'Not specified',
                                 korean: '미지정',
                               )
-                            : strings.schedule(widget.job.schedule!),
+                            : jobSchedules.contains(widget.job.schedule)
+                            ? strings.schedule(widget.job.schedule!)
+                            : _displayContent(
+                                JobInformationField.schedule,
+                                widget.job.schedule!,
+                              ),
                       ),
                       const SizedBox(height: 18),
                       _JobDetailSection(
@@ -1047,22 +1057,37 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
     );
   }
 
+  static Map<JobInformationField, String> _translationContent(
+    StudentJobListing job,
+  ) {
+    final location = job.location.trim();
+    final schedule = job.schedule;
+    final values = {
+      JobInformationField.title: job.title,
+      JobInformationField.description: job.description,
+      JobInformationField.requirements: job.requirements,
+      if (containsKorean(location)) JobInformationField.location: location,
+      if (schedule != null &&
+          !jobSchedules.contains(schedule) &&
+          containsKorean(schedule))
+        JobInformationField.schedule: schedule,
+    };
+    return {
+      for (final entry in values.entries)
+        if (entry.value.trim().isNotEmpty &&
+            entry.value != 'Not provided' &&
+            entry.value != 'Untitled job' &&
+            (!kIsWeb || containsKorean(entry.value)))
+          entry.key: entry.value.trim(),
+    };
+  }
+
   Future<void> _requestTranslation({bool retry = false}) async {
     if (_isTranslating || (_translationRequested && !retry)) return;
 
-    final content = <JobInformationField, String>{};
-    for (final entry in {
-      JobInformationField.title: widget.job.title,
-      JobInformationField.description: widget.job.description,
-      JobInformationField.requirements: widget.job.requirements,
-    }.entries) {
-      final value = entry.value.trim();
-      if (value.isNotEmpty &&
-          value != 'Not provided' &&
-          value != 'Untitled job') {
-        content[entry.key] = value;
-      }
-    }
+    final content = _translationContent(widget.job);
+    final generation = ++_translationGeneration;
+    bool isCurrent() => mounted && generation == _translationGeneration;
 
     setState(() {
       _translationRequested = true;
@@ -1082,7 +1107,7 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
       final result = await widget.translationService.translate(
         JobTranslationRequest(originalContent: Map.unmodifiable(content)),
         onProgress: (progress) {
-          if (!mounted) return;
+          if (!isCurrent()) return;
           setState(() => _translationProgress = progress);
         },
       );
@@ -1090,17 +1115,17 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
         final translated = result.content[entry.key]?.trim();
         if (translated == null ||
             translated.isEmpty ||
-            (translated == entry.value && _containsKorean(entry.value))) {
+            (translated == entry.value && containsKorean(entry.value))) {
           throw const JobTranslationIncompleteException();
         }
       }
-      if (!mounted) return;
+      if (!isCurrent()) return;
       setState(() {
         _translatedContent = result;
         _isTranslating = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!isCurrent()) return;
       setState(() {
         _translationError = error;
         _isTranslating = false;
@@ -1162,7 +1187,9 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
     if (error is JobTranslationUnsupportedPlatformException) {
       return _TranslationMessage(
         message: strings.text(
-          english: 'Translation unavailable on this device. Apple Translation requires a supported iOS version and device; Android uses on-device translation. Original information is shown below.',
+          english: kIsWeb
+              ? 'This browser cannot translate Korean to English on this device. Original information is shown below. Try an up-to-date supported desktop browser.'
+              : 'Translation unavailable on this device. Apple Translation requires a supported iOS version and device; Android uses on-device translation. Original information is shown below.',
           korean: '이 기기에서는 번역을 사용할 수 없습니다. 원문은 변경되지 않으며 아래에 표시됩니다.',
         ),
       );
@@ -1183,8 +1210,10 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
     if (error is JobTranslationContentMissingException) {
       return _TranslationMessage(
         message: strings.text(
-          english: 'There is no job title, description, or requirements content available to translate. Original information is shown below.',
-          korean: '번역할 공고 제목, 상세 설명 또는 지원 요건이 없습니다. 아래에 원문을 표시합니다.',
+          english: kIsWeb
+              ? 'There is no Korean listing text to translate. Original information is shown below.'
+              : 'There is no job title or other listing content available to translate. Original information is shown below.',
+          korean: '번역할 한국어 공고 내용이 없습니다. 아래에 원문을 표시합니다.',
         ),
       );
     }
@@ -1215,21 +1244,25 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
   @override
   void didUpdateWidget(covariant StudentJobDetailsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.job.id != widget.job.id) {
+    final changedJob = oldWidget.job.id != widget.job.id;
+    if (changedJob ||
+        !mapEquals(
+          _translationContent(oldWidget.job),
+          _translationContent(widget.job),
+        )) {
+      _translationGeneration++;
       _showEnglish = false;
       _isTranslating = false;
       _translationRequested = false;
       _translatedContent = null;
       _translationError = null;
       _translationProgress = JobTranslationProgress.checkingModels;
+    }
+    if (changedJob) {
       _applicationStatus = widget.isEmployerView
           ? Future.value(JobApplicationStatus.studentRoleRequired)
           : widget.applicationService.getStatus(widget.job.id);
     }
-  }
-
-  static bool _containsKorean(String value) {
-    return RegExp(r'[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]').hasMatch(value);
   }
 
   Widget _applyButton(AsyncSnapshot<JobApplicationStatus> snapshot) {

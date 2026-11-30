@@ -669,6 +669,9 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final translatingToKorean =
+        chatTranslationDirection(message.content) ==
+        JobTranslationDirection.englishToKorean;
     final isMine = message.senderId == conversation.currentUserId;
     final role = isMine
         ? conversation.currentRole
@@ -723,8 +726,10 @@ class _MessageBubble extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     strings.text(
-                      english: 'English translation',
-                      korean: '영어 번역',
+                      english: translatingToKorean
+                          ? 'Korean translation'
+                          : 'English translation',
+                      korean: translatingToKorean ? '한국어 번역' : '영어 번역',
                     ),
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: OceanBlue.primary,
@@ -783,8 +788,12 @@ class _MessageBubble extends StatelessWidget {
                           ? strings.text(english: 'Try again', korean: '다시 시도')
                           : translation == null
                           ? strings.text(
-                              english: 'Translate to English',
-                              korean: '영어로 번역',
+                              english: translatingToKorean
+                                  ? 'Translate to Korean'
+                                  : 'Translate to English',
+                              korean: translatingToKorean
+                                  ? '한국어로 번역'
+                                  : '영어로 번역',
                             )
                           : isTranslationVisible
                           ? strings.text(
@@ -873,8 +882,8 @@ class _ChatState extends StatelessWidget {
 String _chatTranslationErrorMessage(Object error, RoleAwareStrings strings) {
   if (error is JobTranslationUnsupportedPlatformException) {
     return strings.text(
-      english: 'On-device Korean-to-English translation is not supported on this device. The original message is unchanged.',
-      korean: '이 기기에서는 한국어 메시지를 영어로 번역할 수 없습니다. 원본 메시지는 변경되지 않았습니다.',
+      english: 'On-device translation is not supported on this device. The original message is unchanged.',
+      korean: '이 기기에서는 기기 내 메시지 번역을 사용할 수 없습니다. 원본 메시지는 변경되지 않았습니다.',
     );
   }
   if (error is JobTranslationUnavailableException) {
