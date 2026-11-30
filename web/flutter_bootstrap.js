@@ -2,10 +2,13 @@
 {{flutter_build_config}}
 
 // The Hosting build adds a release version to the bootstrap URL.
+const bundlePath = '__PALLIJOB_BUNDLE__';
 const version = new URL(document.currentScript.src).search;
 for (const build of _flutter.buildConfig.builds) {
   if (build.mainJsPath) {
-    build.mainJsPath += version;
+    build.mainJsPath = bundlePath.startsWith('bundles/')
+      ? bundlePath + build.mainJsPath
+      : build.mainJsPath + version;
   }
 }
 

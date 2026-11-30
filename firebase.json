@@ -30,6 +30,15 @@
         ]
       },
       {
+        "regex": "^/bundles/[a-f0-9]{24}/main\\.dart\\.js(_[0-9]+\\.part\\.js)?$",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
+      },
+      {
         "regex": "^/.+$",
         "headers": [
           {
@@ -41,7 +50,7 @@
     ],
     "rewrites": [
       {
-        "source": "/!(assets|canvaskit|icons|*.*){,/**}",
+        "source": "/!(assets|bundles|canvaskit|icons|*.*){,/**}",
         "destination": "/index.html"
       }
     ]

@@ -5,8 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
-import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
-import 'package:pallijob/screens/student/student_dashboard_screen.dart';
+import 'package:pallijob/screens/dashboard/dashboard.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/widgets/pallijob_brand.dart';
 
@@ -1070,16 +1069,10 @@ class _AuthScreenState extends State<AuthScreen> {
       onAuthenticated(uid, role);
       return;
     }
-    if (role == 'student') {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const StudentDashboardScreen()),
-        (_) => false,
-      );
-      return;
-    }
-
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => const EmployerDashboardScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => buildDashboard(isEmployer: role == 'employer'),
+      ),
       (_) => false,
     );
   }

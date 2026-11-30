@@ -4,8 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
-import 'package:pallijob/screens/student/student_dashboard_screen.dart';
+import 'package:pallijob/screens/dashboard/dashboard.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 import 'package:pallijob/web_startup.dart';
 import 'package:pallijob/widgets/pallijob_brand.dart';
@@ -97,6 +96,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
     try {
       _initialStateTimer?.cancel();
       await _subscription?.cancel();
+      if (kIsWeb) markWebStartup('auth-restore-start');
       final changes = await widget.authChanges().timeout(_sessionTimeout);
       if (!mounted || attempt != _connectionAttempt) return;
       // Bound the initial wait while leaving later events subscribed.
@@ -106,6 +106,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
           _observedUid = uid;
           final initial = !receivedInitialState;
           receivedInitialState = true;
+          if (kIsWeb && initial) markWebStartup('auth-state-restored');
           _initialStateTimer?.cancel();
           // The form verifies the selected role and handles profile creation
           // before granting access for an interactive sign-in.
@@ -366,24 +367,31 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
     }
   }
 
+  void _reportUsable() {
+    if (!mounted || _reportedUsable) return;
+    _reportedUsable = true;
+    markWebStartup('usable');
+  }
+
   @override
   Widget build(BuildContext context) {
     final uid = _activeUid;
     final canEnterVerifiedSession =
         _hasRole && _verification == _Verification.verified;
+    final openingDashboard =
+        canEnterVerifiedSession &&
+        (_destination == SessionDestination.student ||
+            _destination == SessionDestination.employer);
     if (kIsWeb &&
         !_reportedUsable &&
         !_loading &&
+        !openingDashboard &&
         (!_hasRole || _verification != _Verification.checking)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted ||
-            _reportedUsable ||
-            _loading ||
-            (_hasRole && _verification == _Verification.checking)) {
+        if (_loading || (_hasRole && _verification == _Verification.checking)) {
           return;
         }
-        _reportedUsable = true;
-        markWebStartup('usable');
+        _reportUsable();
       });
     }
     return MaterialApp(
@@ -439,11 +447,11 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
             ),
           ),
         ),
-        SessionDestination.student => const StudentDashboardScreen(
+        SessionDestination.student ||
+        SessionDestination.employer => buildDashboard(
+          isEmployer: _isEmployer,
           sessionManaged: true,
-        ),
-        SessionDestination.employer => const EmployerDashboardScreen(
-          sessionManaged: true,
+          onReady: _reportUsable,
         ),
         SessionDestination.completeStudentProfile => AuthScreen(
           role: 'Student',

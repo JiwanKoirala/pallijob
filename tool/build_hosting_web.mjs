@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 const project = new URL('../', import.meta.url);
 const [environment, ...extra] = process.argv.slice(2);
@@ -47,13 +47,36 @@ const enginePlaceholder = "'__PALLIJOB_CANVASKIT__'";
 if (bootstrap.split(enginePlaceholder).length !== 2) {
   throw new Error('Expected exactly one CanvasKit placeholder in the Flutter bootstrap.');
 }
-writeFileSync(bootstrapFile, bootstrap.replace(enginePlaceholder, `'canvaskit/${enginePath}/'`));
-
-const hash = createHash('sha256');
-for (const name of ['flutter_bootstrap.js', 'main.dart.js']) {
-  hash.update(readFileSync(new URL(name, output)));
+// dart2js locates .part.js files next to the entrypoint. Pin the entrypoint
+// and every part to the same release so a stale tab cannot mix their code.
+const bundleFiles = readdirSync(output).filter(
+  (name) => /^main\.dart\.js(?:_\d+\.part\.js)?$/.test(name),
+).sort();
+if (!bundleFiles.includes('main.dart.js') || bundleFiles.length < 2) {
+  throw new Error('Expected the Dart entrypoint and deferred dashboard parts.');
 }
-const version = hash.digest('hex').slice(0, 24);
+const bundleHash = createHash('sha256');
+for (const name of bundleFiles) {
+  bundleHash.update(name);
+  bundleHash.update(createHash('sha256').update(readFileSync(new URL(name, output))).digest());
+}
+const bundlePath = `bundles/${bundleHash.digest('hex').slice(0, 24)}/`;
+const bundleDirectory = new URL(bundlePath, output);
+rmSync(new URL('bundles/', output), { recursive: true, force: true });
+mkdirSync(bundleDirectory, { recursive: true });
+for (const name of bundleFiles) {
+  renameSync(new URL(name, output), new URL(name, bundleDirectory));
+}
+
+const bundlePlaceholder = "'__PALLIJOB_BUNDLE__'";
+if (bootstrap.split(bundlePlaceholder).length !== 2) {
+  throw new Error('Expected exactly one bundle placeholder in the Flutter bootstrap.');
+}
+const releaseBootstrap = bootstrap
+  .replace(enginePlaceholder, `'canvaskit/${enginePath}/'`)
+  .replace(bundlePlaceholder, `'${bundlePath}'`);
+writeFileSync(bootstrapFile, releaseBootstrap);
+const version = createHash('sha256').update(releaseBootstrap).digest('hex').slice(0, 24);
 
 const indexFile = new URL('index.html', output);
 const index = readFileSync(indexFile, 'utf8');
