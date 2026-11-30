@@ -20,6 +20,9 @@ class AuthScreen extends StatefulWidget {
     required this.role,
     this.startWithLogin = false,
     this.onAuthenticated,
+    this.onCompleteProfile,
+    this.existingProfile,
+    this.prefillName,
     this.profileSetupUid,
     this.profileRoleLocked = false,
     this.onProfileSignOut,
@@ -33,6 +36,9 @@ class AuthScreen extends StatefulWidget {
   final String role;
   final bool startWithLogin;
   final String? profileSetupUid;
+  final GoogleLinkedProfile? existingProfile;
+  final String? prefillName;
+  final void Function(String uid, String role)? onCompleteProfile;
   final bool profileRoleLocked;
   final Future<void> Function(String uid)? onProfileSignOut;
   final VoidCallback? onBack;
@@ -64,7 +70,25 @@ class _AuthScreenState extends State<AuthScreen> {
   late String? _selectedProfileRole = widget.profileSetupUid == null
       ? null
       : widget.role;
-  String? _profileCompletionRole;
+  late bool _profileRoleLocked = widget.profileRoleLocked;
+  late GoogleLinkedProfile? _existingProfile = widget.existingProfile;
+
+  @override
+  void initState() {
+    super.initState();
+    _fullNameController.text = widget.prefillName?.trim() ?? '';
+  }
+
+  void _repairExisting(GoogleLinkedProfile profile, String uid) {
+    setState(() {
+      _existingProfile = profile;
+      _profileRoleLocked = true;
+      _selectedProfileRole = profile.role == 'student' ? 'Student' : 'Employer';
+      _profileSetupUid = uid;
+      _isRegistering = true;
+    });
+  }
+
   bool get _isRepairingProfile => _profileSetupUid != null;
   bool get _profileRoleConfirmed =>
       !_isRepairingProfile || _selectedProfileRole != null;
@@ -88,9 +112,9 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) => AutofillGroup(
     onDisposeAction: AutofillContextAction.cancel,
     child: PopScope(
-      canPop: !_isBusy && widget.onBack == null,
+      canPop: !_isBusy && !_isRepairingProfile && widget.onBack == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_isBusy) widget.onBack?.call();
+        if (!didPop && !_isBusy && !_isRepairingProfile) widget.onBack?.call();
       },
       child: _buildScreen(context),
     ),
@@ -101,10 +125,12 @@ class _AuthScreenState extends State<AuthScreen> {
     return Scaffold(
       backgroundColor: OceanBlue.background,
       appBar: AppBar(
+        automaticallyImplyLeading: !_isRepairingProfile,
         foregroundColor: OceanBlue.navy,
         leading:
-            widget.onBack != null ||
-                (strings.isEmployer && Navigator.canPop(context))
+            !_isRepairingProfile &&
+                (widget.onBack != null ||
+                    (strings.isEmployer && Navigator.canPop(context)))
             ? IconButton(
                 tooltip: strings.isEmployer
                     ? '뒤로'
@@ -244,8 +270,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                           const SizedBox(height: 20),
                         ],
-                        if (_isRepairingProfile &&
-                            !widget.profileRoleLocked) ...[
+                        if (_isRepairingProfile && !_profileRoleLocked) ...[
                           Text(
                             strings.text(
                               english: 'Choose your account type',
@@ -287,7 +312,8 @@ class _AuthScreenState extends State<AuthScreen> {
                         ],
                         if (_profileRoleConfirmed &&
                             (_isRegistering || _isRepairingProfile) &&
-                            _isStudent)
+                            _isStudent &&
+                            _existingProfile?.fullName == null)
                           _textField(
                             controller: _fullNameController,
                             label: strings.text(
@@ -304,39 +330,43 @@ class _AuthScreenState extends State<AuthScreen> {
                         if (_profileRoleConfirmed &&
                             (_isRegistering || _isRepairingProfile) &&
                             !_isStudent) ...[
-                          _textField(
-                            controller: _businessNameController,
-                            label: strings.text(
-                              english: 'Business name',
-                              korean: '회사명',
-                            ),
-                            icon: Icons.business_outlined,
-                            textCapitalization: TextCapitalization.words,
-                            validator: (value) => _required(
-                              hasRequiredProfileText(value) ? value : null,
-                              strings.text(
+                          if (_existingProfile?.businessName == null)
+                            _textField(
+                              controller: _businessNameController,
+                              label: strings.text(
                                 english: 'Business name',
                                 korean: '회사명',
                               ),
+                              icon: Icons.business_outlined,
+                              textCapitalization: TextCapitalization.words,
+                              validator: (value) => _required(
+                                hasRequiredProfileText(value) ? value : null,
+                                strings.text(
+                                  english: 'Business name',
+                                  korean: '회사명',
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 16),
-                          _textField(
-                            controller: _fullNameController,
-                            label: strings.text(
-                              english: 'Employer full name',
-                              korean: '담당자 성함',
-                            ),
-                            icon: Icons.person_outline,
-                            textCapitalization: TextCapitalization.words,
-                            validator: (value) => _required(
-                              hasRequiredProfileText(value) ? value : null,
-                              strings.text(
+                          if (_existingProfile?.businessName == null &&
+                              _existingProfile?.fullName == null)
+                            const SizedBox(height: 16),
+                          if (_existingProfile?.fullName == null)
+                            _textField(
+                              controller: _fullNameController,
+                              label: strings.text(
                                 english: 'Employer full name',
                                 korean: '담당자 성함',
                               ),
+                              icon: Icons.person_outline,
+                              textCapitalization: TextCapitalization.words,
+                              validator: (value) => _required(
+                                hasRequiredProfileText(value) ? value : null,
+                                strings.text(
+                                  english: 'Employer full name',
+                                  korean: '담당자 성함',
+                                ),
+                              ),
                             ),
-                          ),
                         ],
                         if (!_isRepairingProfile) ...[
                           if (_isRegistering) const SizedBox(height: 16),
@@ -489,7 +519,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         if (_isRepairingProfile &&
                             widget.onProfileSignOut != null)
                           TextButton.icon(
-                            onPressed: _isSigningOut ? null : _signOutOfProfile,
+                            onPressed: _isBusy ? null : _signOutOfProfile,
                             icon: const Icon(Icons.logout_rounded),
                             label: Text(
                               strings.text(english: 'Sign out', korean: '로그아웃'),
@@ -560,7 +590,9 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       final identity = await _googleAuth.signIn();
       if (identity == null) return;
-      final profile = await _googleAuth.loadProfile(identity.uid);
+      final profile = await _googleAuth
+          .loadProfile(identity.uid)
+          .timeout(const Duration(seconds: 15));
       if (!mounted) return;
       if (profile == null) {
         _fullNameController.text = identity.displayName?.trim() ?? '';
@@ -568,7 +600,6 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() {
           _profileSetupUid = identity.uid;
           _selectedProfileRole = null;
-          _profileCompletionRole = null;
           _isRegistering = true;
         });
         return;
@@ -585,8 +616,18 @@ class _AuthScreenState extends State<AuthScreen> {
         );
         return;
       }
-      _showSuccess(identity.uid, role);
+      if (!profile.isComplete) {
+        _fullNameController.text = identity.displayName?.trim() ?? '';
+        _repairExisting(profile, identity.uid);
+        return;
+      }
+      _showSuccess(
+        identity.uid,
+        authenticatedRole: role,
+        completeProfile: true,
+      );
     } on FirebaseAuthException catch (error) {
+      debugPrint('PalliJob Google sign-in: ${error.code}');
       _showMessage(_googleAuthErrorMessage(error));
     } on Exception {
       _showMessage(
@@ -705,7 +746,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _signOutOfProfile() async {
     final uid = _profileSetupUid;
-    if (uid == null || _isSigningOut) return;
+    if (uid == null || _isBusy) return;
 
     setState(() => _isSigningOut = true);
     try {
@@ -750,13 +791,12 @@ class _AuthScreenState extends State<AuthScreen> {
           );
           return;
         }
-        await _saveProfile(
-          uid: activeUid,
-          email: activeEmail ?? _emailController.text.trim().toLowerCase(),
-          isNewProfile: false,
+        final role = await _persistProfile(
+          activeUid,
+          activeEmail ?? _emailController.text.trim().toLowerCase(),
         );
-        if (!mounted) return;
-        _showSuccess(activeUid, _profileCompletionRole);
+        if (!mounted || role == null) return;
+        _showSuccess(activeUid, authenticatedRole: role, completeProfile: true);
         return;
       }
 
@@ -843,7 +883,6 @@ class _AuthScreenState extends State<AuthScreen> {
           _isRegistering = true;
           _profileSetupUid = user.uid;
           _selectedProfileRole = null;
-          _profileCompletionRole = null;
         });
         _showMessage(
           _strings.text(
@@ -885,10 +924,28 @@ class _AuthScreenState extends State<AuthScreen> {
 
       if (!mounted) return;
       TextInput.finishAutofillContext();
-      _showSuccess(user.uid, _profileCompletionRole);
+      _showSuccess(user.uid);
     } on FirebaseAuthException catch (error) {
       _showMessage(_authErrorMessage(error));
-    } on FirebaseException {
+    } on TimeoutException {
+      debugPrint('PalliJob authentication: profile persistence timed out');
+      _showMessage(
+        _strings.text(
+          english: 'Profile save took too long. Check your connection and try again.',
+          korean: '프로필 저장 시간이 초과되었습니다. 네트워크를 확인한 후 다시 시도해 주세요.',
+        ),
+      );
+    } on FirebaseException catch (error) {
+      debugPrint('PalliJob authentication: Firestore ${error.code}');
+      if (_isRepairingProfile && error.code == 'permission-denied') {
+        _showMessage(
+          _strings.text(
+            english: 'Profile save was denied. Sign in again and contact support if it continues.',
+            korean: '프로필 저장 권한이 없습니다. 다시 로그인하고 문제가 계속되면 고객 지원에 문의해 주세요.',
+          ),
+        );
+        return;
+      }
       _showMessage(
         _strings.text(
           english: _isRepairingProfile
@@ -899,11 +956,21 @@ class _AuthScreenState extends State<AuthScreen> {
               : '요청을 완료하지 못했습니다. 다시 시도해 주세요.',
         ),
       );
-    } on Exception {
+    } catch (error) {
+      // Firestore Web can reject a transaction with a JavaScript-wrapped
+      // error that does not implement Dart Exception.
+      if (!_isRepairingProfile && error is! Exception) rethrow;
+      if (_isRepairingProfile) {
+        debugPrint('PalliJob authentication: profile persistence failed');
+      }
       _showMessage(
         _strings.text(
-          english: 'Could not complete your request. Check your connection and try again.',
-          korean: '요청을 완료하지 못했습니다. 네트워크를 확인한 후 다시 시도해 주세요.',
+          english: _isRepairingProfile
+              ? 'Could not save your profile. Check your connection and try again.'
+              : 'Could not complete your request. Check your connection and try again.',
+          korean: _isRepairingProfile
+              ? '프로필을 저장하지 못했습니다. 네트워크를 확인한 후 다시 시도해 주세요.'
+              : '요청을 완료하지 못했습니다. 네트워크를 확인한 후 다시 시도해 주세요.',
         ),
       );
     } finally {
@@ -919,42 +986,56 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<String?> _persistProfile(String uid, String email) async {
+    const timeout = Duration(seconds: 15);
+    final role = _isStudent ? 'student' : 'employer';
+    final name = _fullNameController.text.trim();
+    final business = _isStudent ? null : _businessNameController.text.trim();
+    if (_profileRoleLocked) {
+      await _googleAuth
+          .completeExistingProfile(
+            uid: uid,
+            role: role,
+            fullName: name,
+            businessName: business,
+          )
+          .timeout(timeout);
+      return role;
+    }
+    try {
+      await _googleAuth
+          .createProfile(
+            uid: uid,
+            role: role,
+            fullName: name,
+            email: email,
+            businessName: business,
+          )
+          .timeout(timeout);
+      return role;
+    } on GoogleProfileAlreadyExists {
+      // A previous attempt or another tab may have committed the profile.
+      final existing = await _googleAuth.loadProfile(uid).timeout(timeout);
+      if (!mounted) return null;
+      if (existing == null) rethrow;
+      if (existing.isComplete) return existing.role;
+      if (existing.role != 'student' && existing.role != 'employer') rethrow;
+      _repairExisting(existing, uid);
+      _showMessage(
+        _strings.text(
+          english: 'This account already has a role. Fill in the remaining profile details.',
+          korean: '이미 계정 유형이 설정되어 있습니다. 나머지 프로필 정보를 입력해 주세요.',
+        ),
+      );
+      return null;
+    }
+  }
+
   Future<void> _saveProfile({
     required String uid,
     required String email,
     required bool isNewProfile,
   }) async {
-    if (_isRepairingProfile) {
-      if (widget.profileRoleLocked) {
-        await _googleAuth.completeExistingProfile(
-          uid: uid,
-          role: _isStudent ? 'student' : 'employer',
-          fullName: _fullNameController.text.trim(),
-          businessName: _isStudent ? null : _businessNameController.text.trim(),
-        );
-      } else {
-        try {
-          await _googleAuth.createProfile(
-            uid: uid,
-            role: _isStudent ? 'student' : 'employer',
-            fullName: _fullNameController.text.trim(),
-            email: email,
-            businessName: _isStudent
-                ? null
-                : _businessNameController.text.trim(),
-          );
-        } on GoogleProfileAlreadyExists {
-          final existing = await _googleAuth.loadProfile(uid);
-          final role = existing?.role;
-          if (role == 'student' || role == 'employer') {
-            _profileCompletionRole = role;
-            return;
-          }
-          rethrow;
-        }
-      }
-      return;
-    }
     final profile = <String, Object>{
       'role': _isStudent ? 'student' : 'employer',
       'fullName': _fullNameController.text.trim(),
@@ -972,13 +1053,19 @@ class _AuthScreenState extends State<AuthScreen> {
         .set(profile, SetOptions(merge: true));
   }
 
-  void _showSuccess(String uid, [String? authenticatedRole]) {
+  void _showSuccess(
+    String uid, {
+    String? authenticatedRole,
+    bool completeProfile = false,
+  }) {
     final isCurrentUser =
         widget.isAuthenticatedUid?.call(uid) ??
         FirebaseAuth.instance.currentUser?.uid == uid;
     if (_isSigningOut || !isCurrentUser) return;
     final role = authenticatedRole ?? (_isStudent ? 'student' : 'employer');
-    final onAuthenticated = widget.onAuthenticated;
+    final onAuthenticated = completeProfile
+        ? widget.onCompleteProfile ?? widget.onAuthenticated
+        : widget.onAuthenticated;
     if (onAuthenticated != null) {
       onAuthenticated(uid, role);
       return;

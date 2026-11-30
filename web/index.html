@@ -1,79 +1,134 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
-
   <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="PalliJob connects international students in South Korea with part-time job opportunities.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="PalliJob connects international students and employers in South Korea for part-time work.">
   <meta name="theme-color" content="#1E3A8A">
+  <title>PalliJob | Part-time jobs for international students in South Korea</title>
+  <link rel="canonical" href="https://pallijob-1.web.app/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PalliJob">
-  <meta property="og:title" content="PalliJob — Part-time work, connected">
-  <meta property="og:description" content="Connecting international students in South Korea with part-time job opportunities.">
+  <meta property="og:url" content="https://pallijob-1.web.app/">
+  <meta property="og:title" content="PalliJob | Part-time jobs in South Korea">
+  <meta property="og:description" content="PalliJob connects international students and employers in South Korea for part-time work.">
   <meta property="og:image" content="https://pallijob-1.web.app/brand/pallijob-social.png">
+  <meta property="og:image:width" content="634">
+  <meta property="og:image:height" content="333">
+  <meta property="og:image:alt" content="PalliJob — Part-time work, connected">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="PalliJob — Part-time work, connected">
-  <meta name="twitter:description" content="Connecting international students in South Korea with part-time job opportunities.">
+  <meta name="twitter:title" content="PalliJob | Part-time jobs in South Korea">
+  <meta name="twitter:description" content="PalliJob connects international students and employers in South Korea for part-time work.">
   <meta name="twitter:image" content="https://pallijob-1.web.app/brand/pallijob-social.png">
-
-  <!-- iOS meta tags & icons -->
+  <meta name="twitter:image:alt" content="PalliJob — Part-time work, connected">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "PalliJob",
+      "url": "https://pallijob-1.web.app/",
+      "description": "PalliJob connects international students and employers in South Korea for part-time work."
+    }
+  </script>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="PalliJob">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>PalliJob — Part-time work, connected</title>
+  <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
   <style>
-    html, body { margin: 0; min-height: 100%; background: #EFF6FF; }
+    html, body { margin: 0; min-height: 100%; background: #eff6ff; }
     #pallijob-splash {
       position: fixed;
       inset: 0;
       z-index: 9999;
-      display: grid;
-      place-content: center;
-      justify-items: center;
-      gap: 18px;
-      background: #EFF6FF;
-      color: #1E3A8A;
-      font: 600 16px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      transition: opacity 180ms ease, visibility 180ms ease;
+      display: flex;
+      overflow: auto;
+      box-sizing: border-box;
+      padding: 24px;
+      background: #eff6ff;
+      color: #1e3a8a;
+      text-align: center;
+      font: 1rem/1.5 system-ui, sans-serif;
+      transition: opacity 150ms ease, visibility 150ms ease;
     }
-    #pallijob-splash img { width: 132px; height: 132px; object-fit: contain; }
-    #pallijob-splash p { margin: 0; }
+    #pallijob-splash > div { width: min(100%, 26.5rem); margin: auto; }
+    #pallijob-splash h1 { margin: 0 0 28px; font-size: clamp(2rem, 7vw, 2.5rem); }
+    #pallijob-splash h1 span { color: #2563eb; }
+    #pallijob-splash .artwork {
+      display: grid;
+      place-items: center;
+      height: clamp(8rem, 27vh, 13.75rem);
+      border-radius: 16px;
+      background: #dbeafe;
+    }
+    #pallijob-splash p { margin: 20px 0 0; color: #475569; }
+    #pallijob-splash .startup-status { min-height: 6.5rem; }
+    #pallijob-status { font-size: .875rem; }
+    #pallijob-retry {
+      margin-top: 12px;
+      min-height: 44px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 8px;
+      background: #fbbf24;
+      color: #172554;
+      font: inherit;
+      cursor: pointer;
+    }
     #pallijob-splash.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) {
+      #pallijob-splash { transition: none; }
+    }
   </style>
 </head>
 <body>
-  <div id="pallijob-splash" role="status" aria-live="polite">
-    <img src="splash/pallijob-mark.png" alt="PalliJob">
-    <p>Opening PalliJob…</p>
-  </div>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
-  <script src="flutter_bootstrap.js" async></script>
+  <main id="pallijob-splash" aria-labelledby="pallijob-heading">
+    <div>
+      <h1 id="pallijob-heading">Palli<span>Job</span></h1>
+      <div class="artwork"><img src="splash/pallijob-mark.webp" width="128" height="128" alt=""></div>
+      <p>Find part-time work in South Korea. PalliJob connects international students with local employers.</p>
+      <div class="startup-status">
+        <noscript><p>Enable JavaScript to open PalliJob.</p></noscript>
+        <p id="pallijob-status" role="status">Opening PalliJob…</p>
+        <button id="pallijob-retry" type="button" hidden>Reload PalliJob</button>
+      </div>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const shell = document.getElementById('pallijob-splash');
+      const status = document.getElementById('pallijob-status');
+      const retry = document.getElementById('pallijob-retry');
+      let ready = false;
+      const timeout = setTimeout(() => {
+        if (ready) return;
+        status.textContent = 'PalliJob is taking longer than expected. Check your connection or reload.';
+        retry.hidden = false;
+      }, 20000);
+      retry.addEventListener('click', () => location.reload());
+      window.pallijobStartup = (milestone) => {
+        performance.mark('pallijob:' + milestone);
+        if (ready) return;
+        if (milestone === 'failed') {
+          status.textContent = 'PalliJob could not open. Check your connection and reload.';
+          retry.hidden = false;
+          clearTimeout(timeout);
+        } else if (milestone === 'usable') {
+          ready = true;
+          clearTimeout(timeout);
+          requestAnimationFrame(() => {
+            shell.inert = true;
+            shell.classList.add('is-hidden');
+          });
+        }
+      };
+      window.addEventListener('error', (event) => {
+        if (event.target?.id === 'pallijob-bootstrap') window.pallijobStartup('failed');
+      }, true);
+    })();
+  </script>
+  <script id="pallijob-bootstrap" src="flutter_bootstrap.js" async></script>
 </body>
 </html>

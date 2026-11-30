@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:pallijob/screens/employer/employer_dashboard_screen.dart';
 import 'package:pallijob/screens/student/student_dashboard_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
+import 'package:pallijob/web_startup.dart';
 import 'package:pallijob/widgets/pallijob_brand.dart';
 
 import 'account_recovery.dart';
@@ -34,7 +35,7 @@ class SessionStartupScreen extends StatefulWidget {
   const SessionStartupScreen({
     super.key,
     this.authChanges = _authChanges,
-    this.loadRole = _loadRole,
+    this.loadRole,
     this.validateSession = _validateSession,
     this.signOut = _signOut,
     this.emailClaim = _emailClaim,
@@ -42,7 +43,7 @@ class SessionStartupScreen extends StatefulWidget {
   });
 
   final Future<Stream<String?>> Function() authChanges;
-  final Future<SessionDestination?> Function(String uid) loadRole;
+  final Future<SessionDestination?> Function(String uid)? loadRole;
   final Future<bool> Function(String uid) validateSession;
   final Future<void> Function(String uid) signOut;
   final Future<VerificationClaim> Function(String uid, bool refresh) emailClaim;
@@ -57,9 +58,11 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
   Timer? _initialStateTimer;
   late final AppLifecycleListener _lifecycle;
   bool _loading = true;
+  bool _reportedUsable = false;
   bool _failed = false;
   String? _activeUid;
   SessionDestination? _destination;
+  GoogleLinkedProfile? _existingProfile;
   bool _authRouteOpen = false;
   String? _observedUid;
   String? _loginRole;
@@ -155,24 +158,33 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
     if (uid == null) return;
 
     try {
-      final destination = await widget.loadRole(uid);
+      final loadRole = widget.loadRole;
+      final result = loadRole == null
+          ? await _loadProfile(uid)
+          : (destination: await loadRole(uid), profile: null);
+      final destination = result.destination;
       if (!mounted || attempt != _restoreAttempt) return;
       if (destination == null) {
         await _restore(null);
       } else {
-        _openSession(uid, destination);
+        _openSession(uid, destination, profile: result.profile);
       }
     } on Exception {
       if (mounted && attempt == _restoreAttempt) _showRestoreError();
     }
   }
 
-  void _openSession(String uid, SessionDestination destination) {
+  void _openSession(
+    String uid,
+    SessionDestination destination, {
+    GoogleLinkedProfile? profile,
+  }) {
     ++_restoreAttempt;
     _resetClaim();
     setState(() {
       _activeUid = uid;
       _destination = destination;
+      _existingProfile = profile;
       _loginRole = null;
       _authRouteOpen = false;
       _loading = false;
@@ -184,6 +196,28 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
   void _onAuthenticated(String uid, String role) {
     // Reload persisted profile state so a callback cannot skip onboarding.
     _restore(uid);
+  }
+
+  void _onCompleteProfile(String uid, String role) {
+    if (_observedUid != null && _observedUid != uid) return;
+    final destination = switch (role) {
+      'student' => SessionDestination.student,
+      'employer' => SessionDestination.employer,
+      _ => null,
+    };
+    if (destination == null ||
+        (_activeUid == uid && _destination == destination)) {
+      return;
+    }
+    // The form validated the active UID and either read a complete server
+    // profile or awaited its commit. Email verification still runs here.
+    _openSession(uid, destination);
+  }
+
+  String? _prefillName(String? uid) {
+    if (uid == null || widget.loadRole != null) return null;
+    final user = FirebaseAuth.instance.currentUser;
+    return user?.uid == uid ? user?.displayName : null;
   }
 
   Future<void> _signOutOfProfile(String uid) async {
@@ -337,6 +371,21 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
     final uid = _activeUid;
     final canEnterVerifiedSession =
         _hasRole && _verification == _Verification.verified;
+    if (kIsWeb &&
+        !_reportedUsable &&
+        !_loading &&
+        (!_hasRole || _verification != _Verification.checking)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            _reportedUsable ||
+            _loading ||
+            (_hasRole && _verification == _Verification.checking)) {
+          return;
+        }
+        _reportedUsable = true;
+        markWebStartup('usable');
+      });
+    }
     return MaterialApp(
       // Discard the entire route stack on logout or account changes.
       key: ValueKey((
@@ -400,14 +449,20 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
           role: 'Student',
           profileSetupUid: uid,
           profileRoleLocked: true,
+          existingProfile: _existingProfile,
+          prefillName: _prefillName(uid),
           onAuthenticated: _onAuthenticated,
+          onCompleteProfile: _onCompleteProfile,
           onProfileSignOut: _signOutOfProfile,
         ),
         SessionDestination.completeEmployerProfile => AuthScreen(
           role: 'Employer',
           profileSetupUid: uid,
           profileRoleLocked: true,
+          existingProfile: _existingProfile,
+          prefillName: _prefillName(uid),
           onAuthenticated: _onAuthenticated,
+          onCompleteProfile: _onCompleteProfile,
           onProfileSignOut: _signOutOfProfile,
         ),
         _ when _loading => const PalliJobSplash(
@@ -443,6 +498,7 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
           role: _loginRole!,
           startWithLogin: true,
           onAuthenticated: _onAuthenticated,
+          onCompleteProfile: _onCompleteProfile,
           onProfileSignOut: _signOutOfProfile,
           onBack: () {
             setState(() => _loginRole = null);
@@ -454,7 +510,9 @@ class _SessionStartupScreenState extends State<SessionStartupScreen> {
               ? _activeUid
               : null,
           onAuthRouteChanged: _onAuthRouteChanged,
+          prefillName: _prefillName(uid),
           onAuthenticated: _onAuthenticated,
+          onCompleteProfile: _onCompleteProfile,
           onProfileSignOut: _signOutOfProfile,
         ),
       },
@@ -493,23 +551,30 @@ Future<bool> _validateSession(String uid) async {
   }
 }
 
-Future<SessionDestination?> _loadRole(String uid) async {
+Future<({SessionDestination? destination, GoogleLinkedProfile? profile})>
+_loadProfile(String uid) async {
   final auth = FirebaseAuth.instance;
-  if (!await _validateSession(uid)) return null;
+  if (!await _validateSession(uid)) return (destination: null, profile: null);
 
   final profile = await FirebaseFirestore.instance
       .collection('users')
       .doc(uid)
       .get(const GetOptions(source: Source.server))
       .timeout(_sessionTimeout);
-  if (auth.currentUser?.uid != uid) return null;
+  if (auth.currentUser?.uid != uid) return (destination: null, profile: null);
 
-  final destination = sessionDestinationForProfile(profile.data());
-  if (destination != null) return destination;
+  final data = profile.data();
+  final destination = sessionDestinationForProfile(data);
+  if (destination != null) {
+    return (
+      destination: destination,
+      profile: data == null ? null : GoogleLinkedProfile.fromData(data),
+    );
+  }
 
   // The existing login flow rejects profiles without a supported role.
   await signOutPalliJob(expectedUid: uid);
-  return null;
+  return (destination: null, profile: null);
 }
 
 SessionDestination? sessionDestinationForProfile(Map<String, dynamic>? data) {

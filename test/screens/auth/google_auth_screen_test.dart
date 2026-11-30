@@ -7,6 +7,79 @@ import 'package:pallijob/screens/auth/auth_screen.dart';
 import 'package:pallijob/screens/auth/google_auth_service.dart';
 
 void main() {
+  testWidgets('a stalled profile save times out and preserves the name', (
+    tester,
+  ) async {
+    final pending = Completer<void>();
+    final service = FakeGoogleAuthService(
+      identity: const GoogleAuthIdentity(uid: 'new', displayName: 'New User'),
+      saveCompleter: pending,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthScreen(
+          role: 'Student',
+          googleAuth: service,
+          currentUserUid: () => 'new',
+          currentUserEmail: () => 'new@example.test',
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('continue-with-google')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-role-Student')));
+    await tester.pumpAndSettle();
+    final save = find.text('Save profile');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.tap(save);
+    await tester.pump();
+    expect(service.createdProfiles, hasLength(1));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pump();
+    expect(find.textContaining('Check your connection'), findsOneWidget);
+    expect(find.text('New User'), findsOneWidget);
+    expect(save, findsOneWidget);
+  });
+
+  testWidgets('a wrapped Web transaction error allows retry', (tester) async {
+    final service = FakeGoogleAuthService(
+      identity: const GoogleAuthIdentity(uid: 'new', displayName: 'New User'),
+      failFirstSave: true,
+    );
+    final completed = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthScreen(
+          role: 'Student',
+          googleAuth: service,
+          currentUserUid: () => 'new',
+          currentUserEmail: () => 'new@example.test',
+          isAuthenticatedUid: (uid) => uid == 'new',
+          onCompleteProfile: (_, role) => completed.add(role),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('continue-with-google')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-role-Student')));
+    await tester.pumpAndSettle();
+    final save = find.text('Save profile');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Could not save your profile'), findsOneWidget);
+    expect(find.text('New User'), findsOneWidget);
+    expect(completed, isEmpty);
+
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(service.createdProfiles, hasLength(1));
+    expect(completed, ['student']);
+  });
+
   testWidgets('Google first-user onboarding requires an explicit role', (
     tester,
   ) async {
@@ -111,7 +184,11 @@ void main() {
           uid: 'existing-google-user',
           email: 'existing@example.test',
         ),
-        profile: GoogleLinkedProfile(role: role),
+        profile: GoogleLinkedProfile(
+          role: role,
+          fullName: 'Existing User',
+          businessName: 'Existing Business',
+        ),
       );
       final authenticated = <String>[];
       await tester.pumpWidget(
@@ -133,6 +210,45 @@ void main() {
       expect(service.createdProfiles, isEmpty);
     });
   }
+
+  testWidgets('Google legacy employer only enters the missing business name', (
+    tester,
+  ) async {
+    final service = FakeGoogleAuthService(
+      identity: const GoogleAuthIdentity(
+        uid: 'legacy',
+        displayName: 'Google User',
+      ),
+      profile: const GoogleLinkedProfile(
+        role: 'employer',
+        fullName: 'Saved User',
+      ),
+    );
+    final completed = <(String, String)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthScreen(
+          role: 'Student',
+          startWithLogin: true,
+          googleAuth: service,
+          currentUserUid: () => 'legacy',
+          currentUserEmail: () => 'legacy@example.test',
+          isAuthenticatedUid: (uid) => uid == 'legacy',
+          onCompleteProfile: (uid, role) => completed.add((uid, role)),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('continue-with-google')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('profile-role-Student')), findsNothing);
+    expect(find.byType(TextFormField), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), 'Palli Cafe');
+    await tester.ensureVisible(find.text('프로필 저장'));
+    await tester.tap(find.text('프로필 저장'));
+    await tester.pumpAndSettle();
+    expect(service.createdProfiles.single.businessName, 'Palli Cafe');
+    expect(completed, [('legacy', 'employer')]);
+  });
 
   testWidgets('Google picker cancellation returns to the auth form quietly', (
     tester,
@@ -197,6 +313,8 @@ class FakeGoogleAuthService implements GoogleAuthService {
     this.cancel = false,
     this.failure,
     this.signInCompleter,
+    this.saveCompleter,
+    this.failFirstSave = false,
   });
 
   final GoogleAuthIdentity? identity;
@@ -204,6 +322,9 @@ class FakeGoogleAuthService implements GoogleAuthService {
   final bool cancel;
   final FirebaseAuthException? failure;
   final Completer<GoogleAuthIdentity?>? signInCompleter;
+  final Completer<void>? saveCompleter;
+  final bool failFirstSave;
+  int _saveAttempts = 0;
   final createdProfiles = <CreatedGoogleProfile>[];
   int signInCalls = 0;
   int profileReads = 0;
@@ -230,6 +351,9 @@ class FakeGoogleAuthService implements GoogleAuthService {
     required String? email,
     required String? businessName,
   }) async {
+    if (_saveAttempts++ == 0 && failFirstSave) {
+      throw StateError('Web transaction failed');
+    }
     createdProfiles.add(
       CreatedGoogleProfile(
         uid: uid,
@@ -239,6 +363,7 @@ class FakeGoogleAuthService implements GoogleAuthService {
         businessName: businessName,
       ),
     );
+    await saveCompleter?.future;
   }
 
   @override

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const project = new URL('../', import.meta.url);
 const [environment, ...extra] = process.argv.slice(2);
@@ -23,6 +23,32 @@ if (!worker.includes('registration.unregister()')) {
   throw new Error('Expected Flutter’s self-retiring service worker. Check the Flutter SDK before deploying.');
 }
 
+// Keep the legacy engine paths for clients still running the previous bootstrap.
+const engineFiles = [
+  'canvaskit.js', 'canvaskit.wasm',
+  'chromium/canvaskit.js', 'chromium/canvaskit.wasm',
+];
+const engine = new URL('canvaskit/', output);
+const engineHash = createHash('sha256');
+for (const name of engineFiles) {
+  engineHash.update(name);
+  engineHash.update('\0');
+  engineHash.update(createHash('sha256').update(readFileSync(new URL(name, engine))).digest());
+}
+const enginePath = engineHash.digest('hex').slice(0, 24);
+const versionedEngine = new URL(`${enginePath}/`, engine);
+mkdirSync(new URL('chromium/', versionedEngine), { recursive: true });
+for (const name of engineFiles) {
+  copyFileSync(new URL(name, engine), new URL(name, versionedEngine));
+}
+const bootstrapFile = new URL('flutter_bootstrap.js', output);
+const bootstrap = readFileSync(bootstrapFile, 'utf8');
+const enginePlaceholder = "'__PALLIJOB_CANVASKIT__'";
+if (bootstrap.split(enginePlaceholder).length !== 2) {
+  throw new Error('Expected exactly one CanvasKit placeholder in the Flutter bootstrap.');
+}
+writeFileSync(bootstrapFile, bootstrap.replace(enginePlaceholder, `'canvaskit/${enginePath}/'`));
+
 const hash = createHash('sha256');
 for (const name of ['flutter_bootstrap.js', 'main.dart.js']) {
   hash.update(readFileSync(new URL(name, output)));
@@ -43,6 +69,15 @@ const { hosting } = JSON.parse(readFileSync(
   new URL('firebase.json', project), 'utf8',
 ));
 hosting.public = publicDirectory;
+if (environment === 'staging') {
+  // Crawlers must be allowed to see the noindex header.
+  hosting.headers.push({
+    source: '**',
+    headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+  });
+  writeFileSync(new URL('robots.txt', output), 'User-agent: *\nAllow: /\n');
+  rmSync(new URL('sitemap.xml', output));
+}
 writeFileSync(new URL(`firebase.hosting.${environment}.local.json`, project),
   JSON.stringify({ hosting }, null, 2) + '\n');
 console.log(`Built ${projects[environment]} Hosting release ${version} in ${publicDirectory}`);

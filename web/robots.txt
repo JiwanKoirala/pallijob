@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://pallijob-1.web.app/sitemap.xml

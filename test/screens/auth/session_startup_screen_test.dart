@@ -443,6 +443,58 @@ void main() {
     expect(find.byType(EmployerDashboardScreen), findsNothing);
   });
 
+  for (final role in ['student', 'employer']) {
+    testWidgets(
+      'acknowledged $role profile closes onboarding and checks verification',
+      (tester) async {
+        final auth = StreamController<String?>();
+        addTearDown(auth.close);
+        final claim = Completer<VerificationClaim>();
+        var profileReads = 0;
+        await tester.pumpWidget(
+          _session(
+            authChanges: () async => auth.stream,
+            loadRole: (_) async {
+              profileReads++;
+              return SessionDestination.completeProfile;
+            },
+            emailClaim: (_, _) => claim.future,
+          ),
+        );
+        auth.add(null);
+        await tester.pumpAndSettle();
+        final entry = find.text('Continue as Student');
+        await tester.ensureVisible(entry);
+        await tester.tap(entry);
+        await tester.pumpAndSettle();
+        auth.add('new-user');
+        await tester.pump();
+        final form = tester.widget<AuthScreen>(find.byType(AuthScreen));
+        form.onCompleteProfile!('new-user', role);
+        await tester.pump();
+        expect(find.byType(AuthScreen), findsNothing);
+        expect(find.byType(StudentDashboardScreen), findsNothing);
+        expect(find.byType(EmployerDashboardScreen), findsNothing);
+        expect(profileReads, 0);
+        claim.complete((verified: true, email: null));
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(
+            role == 'student'
+                ? StudentDashboardScreen
+                : EmployerDashboardScreen,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+          isFalse,
+        );
+        expect(profileReads, 0);
+      },
+    );
+  }
+
   testWidgets('a restored account can finish its profile without credentials', (
     tester,
   ) async {

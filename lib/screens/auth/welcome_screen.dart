@@ -8,6 +8,8 @@ class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({
     super.key,
     this.onAuthenticated,
+    this.onCompleteProfile,
+    this.prefillName,
     this.onAuthRouteChanged,
     this.profileSetupUid,
     this.onProfileSignOut,
@@ -16,6 +18,8 @@ class WelcomeScreen extends StatefulWidget {
   final void Function(String uid, String role)? onAuthenticated;
   final ValueChanged<bool>? onAuthRouteChanged;
   final String? profileSetupUid;
+  final String? prefillName;
+  final void Function(String uid, String role)? onCompleteProfile;
   final Future<void> Function(String uid)? onProfileSignOut;
 
   @override
@@ -160,6 +164,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           role: role,
           startWithLogin: widget.onAuthenticated != null || kIsWeb,
           onAuthenticated: widget.onAuthenticated,
+          onCompleteProfile: widget.onCompleteProfile,
+          prefillName: widget.prefillName,
           profileSetupUid: widget.profileSetupUid,
           onProfileSignOut: widget.onProfileSignOut,
         ),
