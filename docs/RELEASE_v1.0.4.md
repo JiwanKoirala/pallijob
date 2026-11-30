@@ -7,11 +7,11 @@
 - The Community button uses a people icon, a visible label where space allows, and an accessible name and tooltip. Wider navigation bars spell out **Applications**.
 - Search, job details, applications, Community, Work FAQ, login, and registration use a consistent desktop background and bounded content width. Private chat keeps its existing layout.
 - Tablets use a centered content column from 768 logical pixels. Compact desktop panels appear from 1100, with full panels from 1400. Large system text prioritizes the central column.
-- Illustrations are drawn with Flutter vectors inside the deferred dashboard code. The artwork adds no asset download or database read.
+- A continuous editorial illustration uses atmospheric blues, a layered Seoul skyline and cherry blossoms, and a detailed hanok roof and ornament. Translucent shortcut cards use soft shadows and light blue icon backgrounds. The 69 KiB WebP is requested only when a desktop dashboard renders and adds no database reads.
 
 ## Visual review
 
-The screenshots show local Chrome renders with synthetic job listings and names. The before and after desktop captures use the same 1440 × 900 viewport and fixtures.
+These earlier layout previews show local Chrome renders with synthetic job listings and names. Signed-in staging captures for the illustrated candidate were shared separately for review. The before and after desktop captures use the same 1440 × 900 viewport and fixtures.
 
 | Preview | Screenshots |
 | --- | --- |
@@ -26,16 +26,22 @@ The screenshots show local Chrome renders with synthetic job listings and names.
 - Local staging and production JavaScript release builds preserve the deferred dashboard chunks and the existing Hosting build pipeline. The Flutter WebAssembly dry run reports the existing `flutter_tts` JS interop warning.
 - The v1.0.2 loading shell, SEO and cache setup remain in place. Existing Web and native translation continue to use the same providers. The API availability and first-use model download limits are documented in the [v1.0.3 release notes](RELEASE_v1.0.3.md).
 
+### Illustrated staging candidate
+
+- Hosting version `915df8dd52435d48` was verified against the local bundle and image. The Student dashboard was verified in an existing signed-in staging session at 1920, 1440, 1280, 768, and 390 logical pixels, with central scrolling at 1280 × 520. The personalized greeting, learning section, job cards, and wider Applications label rendered across the applicable layouts.
+- A regression test verifies that the Student job feed keeps a single subscription across breakpoint changes. The focused dashboard and Community run passed 36 tests.
+- Chrome recorded one artwork request after entering desktop layout and none on fresh tablet or mobile dashboard loads. The Employer layout passed equivalent local Chrome viewport checks using the actual deferred loader and a synthetic profile. Signed-in Employer verification on staging remains pending.
+
 ## Cold startup
 
-Three cold runs per version in Chrome 158 on macOS used locally served production artifacts, a 390 × 844 viewport, 4× CPU throttling, 150 ms latency, 200 KB/s download, and a fresh browser profile per run.
+Three cold runs per version for the illustrated candidate comparison in Chrome 158 on macOS used locally served production artifacts, a 390 × 844 viewport, 4× CPU throttling, 150 ms latency, 200 KB/s download, and a fresh browser profile per run.
 
 | Median | v1.0.3 | v1.0.4 |
 | --- | ---: | ---: |
-| Loading shell FCP and LCP | 0.208 s | 0.208 s |
-| First Flutter frame | 16.835 s | 16.826 s |
-| Signed-out Student welcome button available | 17.233 s | 17.225 s |
+| Loading shell FCP and LCP | 0.216 s | 0.204 s |
+| First Flutter frame | 16.840 s | 16.819 s |
+| Signed-out Student welcome button available | 17.297 s | 17.202 s |
 
-The initial JavaScript grew from 2,875,967 to 2,881,948 bytes raw, or about 1 KB with local Brotli compression. CanvasKit was byte-identical and dashboard code remains deferred. The measured cold-start delay is still about 17 seconds under these throttled conditions. These runs end at the welcome control and do not measure authenticated dashboard load or production CDN performance.
+The initial JavaScript grew from 2,875,967 to 2,882,010 bytes raw, or about 1 KB with local Brotli compression. CanvasKit was byte-identical and dashboard code remains deferred. The measured cold-start delay is still about 17 seconds under these throttled conditions. These runs end at the welcome control and do not measure authenticated dashboard load or production CDN performance.
 
-Staging deployment, live visual verification, merge, and production release are pending approval.
+The illustrated candidate is on staging Hosting for visual review. Merge and production release await approval.
