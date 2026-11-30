@@ -20,9 +20,10 @@ A read-only comparison found that the deployed staging Firestore rules match the
 
 - The full Flutter suite passed 285 tests, including timeout, duplicate Save, preserved input, legacy profile repair, exact-role routing, route removal, and the email verification gate. Static analysis passed.
 - The dedicated local Firestore emulator rules suite passed 38 checks.
-- The live staging Email/Password flow registered a synthetic user, restored the session, and let the same user log in and sign out while enforcing the verification gate. Firebase throttled verification-link generation with `TOO_MANY_ATTEMPTS_TRY_LATER`, so verified Email/Password dashboard entry remains pending on staging. The synthetic accounts are in staging. No production user records were used.
+- The live staging Email/Password flow registered a synthetic user, restored the session, and let the same user log in and sign out while enforcing the verification gate. Firebase throttled verification-link generation with `TOO_MANY_ATTEMPTS_TRY_LATER`, so verified Email/Password dashboard entry remains pending on staging.
 - Both production and staging JavaScript Web release builds succeeded. The existing `flutter_tts` WebAssembly dry-run warning remains. The release continues to use the existing CanvasKit configuration and self-retiring service worker.
 - Chrome and the local Firebase emulators verified both synthetic Google roles, the offline Student Save and retry, automatic dashboard navigation, restoration on reload and logout. Staging opened the real Google provider popup. The owner approved the release and deferred end-to-end live Google Student and Employer onboarding. Both paths remain unverified on live staging.
+- **Production Google Employer onboarding verified manually by the owner.** Using a newly created Google account on v1.0.2, the owner signed in, completed the Employer profile, saved it, and reached the Employer dashboard automatically. Production Google Student onboarding remains unverified.
 
 ## Web performance and SEO
 
