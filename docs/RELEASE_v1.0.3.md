@@ -1,10 +1,11 @@
 # PalliJob v1.0.3
 
-## Translation changes
+## Changes
 
 - Web job details use the browser's on-device Translator API for Korean-to-English translation. English mode translates the title, description, location, requirements and Korean free-text schedule. Original mode immediately restores the source text. Structured schedules, work types, wages, visa codes and identifiers stay outside the translation request.
 - Web chat can translate Korean messages to English and English messages to Korean on demand. The original message stays visible. PalliJob sends no listing or chat text to a translation service. The existing Android ML Kit and iOS Apple Translation channels still handle native translation.
 - The first request can prepare browser language resources and shows progress while it does. Failed requests preserve the original and offer a retry. Unsupported browsers preserve the original and explain the limitation. The app keeps a bounded in-memory job translation cache keyed by exact source text and language pair and coalesces concurrent requests for the same text. A change to a listing's text prevents reuse of its old translation. Browse cards and search continue to use the original listing text. Chat results stay in the conversation view's existing in-memory state and are excluded from the shared cache.
+- Student and Employer dashboards greet users by their saved name and show a role-specific subtitle. The greeting reuses the profile already read during sign-in and updates after a successful name edit. Profiles without a name still receive the generic greeting.
 
 ## Provider and compatibility
 
@@ -18,5 +19,6 @@ We evaluated browser-side OPUS-MT through Transformers.js. The reviewed quantize
 
 - Static analysis and 73 focused Flutter tests passed, including translated fields, Original switching, stale results after an edit, retry, duplicate requests, private-cache exclusion, and the Android and iOS channel contracts.
 - Chrome 158 on macOS translated a Korean test listing copied read-only from staging in a local Flutter Web build. The browser translated a synthetic English chat sentence to Korean through the compiled chat service. A separate browser probe with the API absent kept the original listing and showed the unsupported message. A first-time model setup failure also showed the retry state.
-- Local staging and production JavaScript Web builds succeeded. The production entrypoint increased by 701 uncompressed bytes from v1.0.2. The build keeps deferred dashboard chunks and adds no startup model download.
+- Local staging and production JavaScript Web builds succeeded. The translation-only production build increased the entrypoint by 701 uncompressed bytes from v1.0.2. The build keeps deferred dashboard chunks and adds no startup model download.
+- The dashboard greeting follow-up passed 67 focused session, dashboard, and profile tests, including verified-name handoff without a reread, successful-save updates, and narrow layouts with long names at 2× text size.
 - Physical Android and iOS translation and additional browser/device combinations remain unverified. Staging and production deployment require separate approval.

@@ -470,7 +470,7 @@ void main() {
         auth.add('new-user');
         await tester.pump();
         final form = tester.widget<AuthScreen>(find.byType(AuthScreen));
-        form.onCompleteProfile!('new-user', role);
+        form.onCompleteProfile!('new-user', role, 'Test User');
         await tester.pump();
         expect(find.byType(AuthScreen), findsNothing);
         expect(find.byType(StudentDashboardScreen), findsNothing);
@@ -483,6 +483,33 @@ void main() {
             role == 'student'
                 ? StudentDashboardScreen
                 : EmployerDashboardScreen,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            role == 'student' ? 'Welcome, Test User!' : '안녕하세요, Test User님!',
+          ),
+          findsOneWidget,
+        );
+        final saveName = role == 'student'
+            ? tester
+                  .widget<StudentDashboardScreen>(
+                    find.byType(StudentDashboardScreen),
+                  )
+                  .onNameSaved
+            : tester
+                  .widget<EmployerDashboardScreen>(
+                    find.byType(EmployerDashboardScreen),
+                  )
+                  .onNameSaved;
+        saveName!('Updated User');
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            role == 'student'
+                ? 'Welcome, Updated User!'
+                : '안녕하세요, Updated User님!',
           ),
           findsOneWidget,
         );

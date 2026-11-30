@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/account_recovery.dart';
 import 'package:pallijob/screens/auth/google_account_link.dart';
+import 'package:pallijob/screens/auth/profile_requirements.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'employer_presentation.dart';
@@ -29,6 +30,7 @@ abstract interface class EmployerProfileService {
   Future<void> saveProfile({
     required String companyName,
     required String contactInfo,
+    String? fullName,
   });
 }
 
@@ -71,6 +73,7 @@ class FirestoreEmployerProfileService implements EmployerProfileService {
   Future<void> saveProfile({
     required String companyName,
     required String contactInfo,
+    String? fullName,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -91,6 +94,7 @@ class FirestoreEmployerProfileService implements EmployerProfileService {
     await profileReference.update({
       'companyName': companyName,
       'contactInfo': contactInfo,
+      'fullName': ?fullName,
     });
   }
 
@@ -117,9 +121,11 @@ class EmployerProfileScreen extends StatefulWidget {
   const EmployerProfileScreen({
     super.key,
     this.profileService = const FirestoreEmployerProfileService(),
+    this.onNameSaved,
   });
 
   final EmployerProfileService profileService;
+  final ValueChanged<String>? onNameSaved;
 
   @override
   State<EmployerProfileScreen> createState() => _EmployerProfileScreenState();
@@ -127,6 +133,7 @@ class EmployerProfileScreen extends StatefulWidget {
 
 class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _companyNameController = TextEditingController();
   final _contactInfoController = TextEditingController();
 
@@ -144,6 +151,7 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
 
   @override
   void dispose() {
+    _nameController.dispose();
     _companyNameController.dispose();
     _contactInfoController.dispose();
     super.dispose();
@@ -159,6 +167,7 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
       if (!mounted) return;
       setState(() {
         _profile = profile;
+        _nameController.text = profile.fullName ?? '';
         _companyNameController.text = profile.companyName;
         _contactInfoController.text = profile.contactInfo;
         _isLoading = false;
@@ -173,8 +182,12 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
   }
 
   Future<void> _saveProfile() async {
+    if (_isSaving) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
+
+    final name = _nameController.text.trim();
+    final updatedName = name == (_profile?.fullName ?? '') ? null : name;
 
     final companyName = _companyNameController.text.trim();
     final contactInfo = _contactInfoController.text.trim();
@@ -182,16 +195,20 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
       _isSaving = true;
       _saveError = null;
     });
+    final onNameSaved = widget.onNameSaved;
     try {
       await widget.profileService.saveProfile(
         companyName: companyName,
         contactInfo: contactInfo,
+        fullName: updatedName,
       );
+      if (updatedName != null) onNameSaved?.call(updatedName);
       if (!mounted) return;
       setState(() {
         _profile = EmployerProfile(
-          fullName: _profile?.fullName,
+          fullName: updatedName ?? _profile?.fullName,
           email: _profile?.email,
+          googleLinked: _profile?.googleLinked ?? false,
           companyName: companyName,
           contactInfo: contactInfo,
         );
@@ -274,13 +291,26 @@ class _EmployerProfileScreenState extends State<EmployerProfileScreen> {
                       icon: Icons.badge_outlined,
                     ),
                     const SizedBox(height: 16),
-                    _readOnlyCard(
-                      context,
-                      icon: Icons.person_outline_rounded,
-                      label: '이름',
-                      value: profile.fullName ?? '입력되지 않음',
+                    TextFormField(
+                      key: const ValueKey('employer-full-name'),
+                      controller: _nameController,
+                      enabled: !_isSaving,
+                      textCapitalization: TextCapitalization.words,
+                      validator: (value) =>
+                          (value == null || value.isEmpty) &&
+                              _profile?.fullName == null
+                          ? null
+                          : hasRequiredProfileText(value)
+                          ? null
+                          : '이름을 입력해 주세요.',
+                      onChanged: (_) => _clearSaveError(),
+                      decoration: _inputDecoration(
+                        label: '이름',
+                        hint: '이름을 입력해 주세요',
+                        icon: Icons.person_outline_rounded,
+                      ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     _readOnlyCard(
                       context,
                       icon: Icons.email_outlined,

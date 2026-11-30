@@ -13,17 +13,39 @@ import 'package:pallijob/widgets/pallijob_brand.dart';
 import 'employer_messages_screen.dart';
 import 'employer_presentation.dart';
 
-class EmployerDashboardScreen extends StatelessWidget {
+class EmployerDashboardScreen extends StatefulWidget {
   const EmployerDashboardScreen({
     super.key,
     this.applicationsService,
     this.notificationsService,
     this.sessionManaged = false,
+    this.fullName,
+    this.onNameSaved,
   });
 
   final EmployerApplicationsService? applicationsService;
   final InAppNotificationsService? notificationsService;
   final bool sessionManaged;
+  final String? fullName;
+  final ValueChanged<String>? onNameSaved;
+
+  @override
+  State<EmployerDashboardScreen> createState() =>
+      _EmployerDashboardScreenState();
+}
+
+class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
+  String? _editedName;
+
+  void _onNameSaved(String name) {
+    if (!mounted) return;
+    final updateSession = widget.onNameSaved;
+    if (updateSession != null) {
+      updateSession(name);
+    } else {
+      setState(() => _editedName = name);
+    }
+  }
 
   static const _modules = [
     _DashboardModule(
@@ -99,7 +121,9 @@ class EmployerDashboardScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const _EmployerWelcome(),
+                      _EmployerWelcome(
+                        fullName: _editedName ?? widget.fullName,
+                      ),
                       const SizedBox(height: 16),
                       for (final module in _modules) ...[
                         _ModuleCard(
@@ -121,7 +145,8 @@ class EmployerDashboardScreen extends StatelessWidget {
                               () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                   builder: (_) => EmployerApplicationsScreen(
-                                    applicationsService: applicationsService,
+                                    applicationsService:
+                                        widget.applicationsService,
                                   ),
                                 ),
                               ),
@@ -131,7 +156,7 @@ class EmployerDashboardScreen extends StatelessWidget {
                                   builder: (_) => InAppNotificationsScreen(
                                     role: InAppNotificationRole.employer,
                                     notificationsService:
-                                        notificationsService ??
+                                        widget.notificationsService ??
                                         const FirestoreInAppNotificationsService(),
                                   ),
                                 ),
@@ -139,7 +164,9 @@ class EmployerDashboardScreen extends StatelessWidget {
                             _DashboardAction.myProfile =>
                               () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) => const EmployerProfileScreen(),
+                                  builder: (_) => EmployerProfileScreen(
+                                    onNameSaved: _onNameSaved,
+                                  ),
                                 ),
                               ),
                             _DashboardAction.messages =>
@@ -147,7 +174,7 @@ class EmployerDashboardScreen extends StatelessWidget {
                                 MaterialPageRoute<void>(
                                   builder: (_) => EmployerMessagesScreen(
                                     applicationsService:
-                                        applicationsService ??
+                                        widget.applicationsService ??
                                         const FirestoreEmployerApplicationsService(),
                                   ),
                                 ),
@@ -178,7 +205,7 @@ class EmployerDashboardScreen extends StatelessWidget {
       return;
     }
 
-    if (!context.mounted || sessionManaged) return;
+    if (!context.mounted || widget.sessionManaged) return;
     Navigator.of(context).pushAndRemoveUntil<void>(
       MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
       (_) => false,
@@ -187,7 +214,9 @@ class EmployerDashboardScreen extends StatelessWidget {
 }
 
 class _EmployerWelcome extends StatelessWidget {
-  const _EmployerWelcome();
+  const _EmployerWelcome({this.fullName});
+
+  final String? fullName;
 
   @override
   Widget build(BuildContext context) {
@@ -211,7 +240,11 @@ class _EmployerWelcome extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                '고용주님, 환영합니다!',
+                fullName?.trim().isNotEmpty == true
+                    ? '안녕하세요, ${fullName!.trim()}님!'
+                    : '고용주님, 환영합니다!',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: text.headlineSmall?.copyWith(
                   color: OceanBlue.surface,
                   fontWeight: FontWeight.w800,
@@ -220,7 +253,7 @@ class _EmployerWelcome extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '오늘 어떤 업무를 진행하시겠어요?',
+              '함께할 인재를 찾아보세요.',
               style: text.bodyMedium?.copyWith(
                 color: OceanBlue.surface,
                 height: 1.45,

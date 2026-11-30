@@ -57,7 +57,7 @@ void main() {
           currentUserUid: () => 'new',
           currentUserEmail: () => 'new@example.test',
           isAuthenticatedUid: (uid) => uid == 'new',
-          onCompleteProfile: (_, role) => completed.add(role),
+          onCompleteProfile: (_, role, _) => completed.add(role),
         ),
       ),
     );
@@ -234,7 +234,7 @@ void main() {
           currentUserUid: () => 'legacy',
           currentUserEmail: () => 'legacy@example.test',
           isAuthenticatedUid: (uid) => uid == 'legacy',
-          onCompleteProfile: (uid, role) => completed.add((uid, role)),
+          onCompleteProfile: (uid, role, _) => completed.add((uid, role)),
         ),
       ),
     );
@@ -367,7 +367,7 @@ class FakeGoogleAuthService implements GoogleAuthService {
   }
 
   @override
-  Future<void> completeExistingProfile({
+  Future<String> completeExistingProfile({
     required String uid,
     required String role,
     required String fullName,
@@ -382,6 +382,7 @@ class FakeGoogleAuthService implements GoogleAuthService {
         businessName: businessName,
       ),
     );
+    return profile?.fullName ?? fullName;
   }
 
   @override

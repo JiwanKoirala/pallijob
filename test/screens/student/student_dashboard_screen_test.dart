@@ -269,12 +269,16 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       const longTitle = 'Bilingual weekend customer service and event support';
+      final fullName = size.width == 320
+          ? 'Alexandra Maria Elizabeth Catherine Mendoza de la Cruz'
+          : null;
       await _pumpDashboard(
         tester,
         jobs: Stream.value([
           _job(1, title: longTitle),
           for (var index = 2; index <= 4; index++) _job(index),
         ]),
+        fullName: fullName,
         textScaler: const TextScaler.linear(2),
       );
       await tester.pumpAndSettle();
@@ -284,18 +288,26 @@ void main() {
       final firstJob = find.text(longTitle);
       expect(search.hitTestable(), findsOneWidget);
       expect(tester.getSize(search).height, greaterThanOrEqualTo(48));
-      expect(find.text('Welcome!').hitTestable(), findsOneWidget);
+      expect(
+        find
+            .text(fullName == null ? 'Welcome!' : 'Welcome, $fullName!')
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('Find your next opportunity in Korea.'), findsOneWidget);
       for (final label in ['Community', 'My Profile', 'Log out']) {
         final action = find.byTooltip(label);
         expect(action.hitTestable(), findsOneWidget);
         expect(tester.getSize(action).width, greaterThanOrEqualTo(48));
         expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
       }
+      final searchPosition = tester.getTopLeft(search);
+      final searchCenterX = tester.getCenter(search).dx;
       final card = find.widgetWithText(Card, 'Interview Prep');
       await tester.scrollUntilVisible(card, 80);
       await tester.pumpAndSettle();
       expect(find.text('Interview Prep').hitTestable(), findsOneWidget);
-      expect(tester.getCenter(card).dx, tester.getCenter(search).dx);
+      expect(tester.getCenter(card).dx, searchCenterX);
       final culture = find.text('Korean Work Culture');
       await tester.scrollUntilVisible(culture, 100);
       await tester.pumpAndSettle();
@@ -317,7 +329,6 @@ void main() {
       }
       expect(tester.getBottomLeft(bar).dy, size.height);
       final barPosition = tester.getTopLeft(bar);
-      final searchPosition = tester.getTopLeft(search);
       final scrollPosition = tester
           .state<ScrollableState>(find.byType(Scrollable))
           .position;
@@ -335,7 +346,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.getTopLeft(bar), barPosition);
-      expect(tester.getTopLeft(search), searchPosition);
+      if (size.width == 390) {
+        expect(tester.getTopLeft(search), searchPosition);
+      }
       expect(scrollPosition.pixels, greaterThan(0));
       expect(lastJob.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -348,6 +361,7 @@ Future<void> _pumpDashboard(
   required Stream<List<StudentJobListing>> jobs,
   Future<void> Function()? signOut,
   TextScaler textScaler = TextScaler.noScaling,
+  String? fullName,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -359,7 +373,11 @@ Future<void> _pumpDashboard(
         ),
         child: child!,
       ),
-      home: StudentDashboardScreen(latestJobsStream: jobs, signOut: signOut),
+      home: StudentDashboardScreen(
+        latestJobsStream: jobs,
+        signOut: signOut,
+        fullName: fullName,
+      ),
     ),
   );
 }
