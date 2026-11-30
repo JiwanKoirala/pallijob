@@ -21,4 +21,9 @@ We evaluated browser-side OPUS-MT through Transformers.js. The reviewed quantize
 - Chrome 158 on macOS translated a Korean test listing copied read-only from staging in a local Flutter Web build. The browser translated a synthetic English chat sentence to Korean through the compiled chat service. A separate browser probe with the API absent kept the original listing and showed the unsupported message. A first-time model setup failure also showed the retry state.
 - Local staging and production JavaScript Web builds succeeded. The translation-only production build increased the entrypoint by 701 uncompressed bytes from v1.0.2. The build keeps deferred dashboard chunks and adds no startup model download.
 - The dashboard greeting follow-up passed 67 focused session, dashboard, and profile tests, including verified-name handoff without a reread, successful-save updates, and narrow layouts with long names at 2× text size.
-- Physical Android and iOS translation and additional browser/device combinations remain unverified. Staging and production deployment require separate approval.
+- The owner manually confirmed that translation worked on the live v1.0.3 staging preview. The confirmation did not specify a browser, translation direction, or screen. Authenticated staging chat and the greeting were not verified by that check.
+- Physical Android and iOS translation and additional browser/device combinations remain unverified.
+
+The first model download requires an internet connection and sufficient device storage. When the API is missing or the requested pair is unavailable, users can continue to read the original. Job details offer Korean-to-English translation, and chat offers both directions.
+
+Production rollout was approved for Firebase Hosting only on `pallijob-1`. The retained v1.0.2 Hosting rollback target is `1a29a8818da49ae0`. The deployed source commit and Hosting version are recorded in the [GitHub release](https://github.com/JiwanKoirala/pallijob/releases/tag/v1.0.3).
