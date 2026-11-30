@@ -14,9 +14,31 @@ class GoogleAuthIdentity {
 }
 
 class GoogleLinkedProfile {
-  const GoogleLinkedProfile({required this.role});
+  const GoogleLinkedProfile({
+    required this.role,
+    this.fullName,
+    this.businessName,
+  });
+
+  factory GoogleLinkedProfile.fromData(Map<String, dynamic> data) =>
+      GoogleLinkedProfile(
+        role: data['role'] is String ? data['role'] as String : null,
+        fullName: hasRequiredProfileText(data['fullName'])
+            ? data['fullName'] as String
+            : null,
+        businessName: hasRequiredProfileText(data['businessName'])
+            ? data['businessName'] as String
+            : null,
+      );
 
   final String? role;
+  final String? fullName;
+  final String? businessName;
+  bool get isComplete => completeUserProfile({
+    'role': role,
+    'fullName': fullName,
+    'businessName': businessName,
+  });
 }
 
 Future<bool> linkGoogleProviderToExistingUid({
@@ -125,8 +147,7 @@ class FirebaseGoogleAuthService implements GoogleAuthService {
       throw const FormatException('The signed-in account changed.');
     }
     if (!snapshot.exists) return null;
-    final role = snapshot.data()?['role'];
-    return GoogleLinkedProfile(role: role is String ? role : null);
+    return GoogleLinkedProfile.fromData(snapshot.data()!);
   }
 
   @override
@@ -142,11 +163,11 @@ class FirebaseGoogleAuthService implements GoogleAuthService {
       throw const FormatException('The signed-in account changed.');
     }
     final reference = _firestore.collection('users').doc(uid);
+    var alreadyExists = false;
     await _firestore.runTransaction((transaction) async {
       final existing = await transaction.get(reference);
-      if (existing.exists) {
-        throw const GoogleProfileAlreadyExists();
-      }
+      alreadyExists = existing.exists;
+      if (alreadyExists) return;
       final profile = <String, Object>{
         'role': role,
         'fullName': fullName,
@@ -164,6 +185,7 @@ class FirebaseGoogleAuthService implements GoogleAuthService {
     if (_auth.currentUser?.uid != uid) {
       throw const FormatException('The signed-in account changed.');
     }
+    if (alreadyExists) throw const GoogleProfileAlreadyExists();
   }
 
   @override
@@ -197,6 +219,9 @@ class FirebaseGoogleAuthService implements GoogleAuthService {
           }
           patch['businessName'] = businessName;
         }
+      }
+      if (!completeUserProfile({...data, ...patch})) {
+        throw const FormatException('Required profile information is missing.');
       }
       if (patch.isEmpty) return;
       transaction.update(reference, patch);

@@ -9,6 +9,7 @@ import 'firebase_environment.dart';
 import 'firebase_options.dart';
 import 'firebase_web_options.dart';
 import 'screens/auth/session_startup_screen.dart';
+import 'web_startup.dart';
 
 const _selectedEnvironment = String.fromEnvironment('PALLIJOB_ENV');
 
@@ -23,6 +24,7 @@ class _ReleaseEnvironment {
 }
 
 Future<void> main() async {
+  markWebStartup('dart-start');
   const _ReleaseEnvironment();
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -37,7 +39,14 @@ Future<void> main() async {
     }
     await Firebase.initializeApp(
       name: '[DEFAULT]',
-      demoProjectId: 'demo-pallijob-dev',
+      // The Auth Emulator popup still requires an authDomain in the options.
+      options: const FirebaseOptions(
+        apiKey: 'ADemoProjectApiKey000000000000000000000',
+        appId: '1:1:web:1',
+        messagingSenderId: '1',
+        projectId: 'demo-pallijob-dev',
+        authDomain: 'demo-pallijob-dev.firebaseapp.com',
+      ),
     );
     await FirebaseAuth.instance.useAuthEmulator('127.0.0.1', 9099);
     FirebaseFirestore.instance.useFirestoreEmulator('127.0.0.1', 8080);
@@ -77,6 +86,7 @@ Future<void> main() async {
     }
   }
 
+  markWebStartup('firebase-ready');
   runApp(const MyApp());
 }
 

@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://pallijob-1.web.app/"><img alt="Production web demo" src="https://img.shields.io/badge/Live_Web_Demo-1E3A8A?style=flat-square&amp;logo=googlechrome&amp;logoColor=white"></a>
-  <a href="https://github.com/JiwanKoirala/pallijob/releases/tag/v1.0.1"><img alt="v1.0.1 Web branding release" src="https://img.shields.io/github/v/release/JiwanKoirala/pallijob?display_name=tag&amp;style=flat-square&amp;logo=github"></a>
+  <a href="https://github.com/JiwanKoirala/pallijob/releases/tag/v1.0.2"><img alt="PalliJob v1.0.2 Web release" src="https://img.shields.io/github/v/release/JiwanKoirala/pallijob?display_name=tag&amp;style=flat-square&amp;logo=github"></a>
   <a href="https://pallijob-staging-34849.web.app/"><img alt="Staging preview" src="https://img.shields.io/badge/Staging_Preview-2563EB?style=flat-square&amp;logo=firebase&amp;logoColor=white"></a>
 </p>
 
@@ -53,8 +53,9 @@ and sample listings.
 | :---: | :---: |
 | [![PalliJob role selection with Student and Employer paths](docs/screenshots/welcome.png)](docs/screenshots/welcome.png) | [![Student sign-in with Google and email options on the integration branch](docs/screenshots/student-sign-in.png)](docs/screenshots/student-sign-in.png) |
 
-The v1.0.1 Web branding update is live. Its before-and-after preview remains
-available in the [branding review](docs/BRANDING_REVIEW.md).
+PalliJob v1.0.2 improves Google profile completion and Web loading. The
+[release documentation](docs/RELEASE_v1.0.2.md) includes measurements, screenshots,
+and the remaining verification gap.
 
 ## Technology stack
 
@@ -111,11 +112,12 @@ See the [security baseline](docs/SECURITY_HARDENING.md) and
 
 | Surface | Verified scope |
 | --- | --- |
-| [Production Web](https://pallijob-1.web.app/) | **v1.0.1 Web branding release.** Built from `c309483`, deployed as Hosting version `54d355a083add8dc`; the reviewed `51d5af6` verified-email rules remain live. |
+| [Production Web](https://pallijob-1.web.app/) | **v1.0.2 Web release.** The v1.0.1 Hosting rollback target is `54d355a083add8dc`. [Release and deployment record](https://github.com/JiwanKoirala/pallijob/releases/tag/v1.0.2). |
 | [Staging Web](https://pallijob-staging-34849.web.app/) | Staging preview for dedicated test accounts and synthetic data. |
 | [Default branch](https://github.com/JiwanKoirala/pallijob/tree/main) | Includes the `51d5af6` security baseline plus merged Google Sign-In, explicit linking, separated Firebase environments, profile completion, and UID-preserving legacy repair. |
 | [PR #4](https://github.com/JiwanKoirala/pallijob/pull/4) | Merged at `0630f60`. Its Web changes are deployed in v1.0.0. |
-| [PR #6](https://github.com/JiwanKoirala/pallijob/pull/6) | Merged at `c309483`. Its branding changes are deployed in v1.0.1. |
+| [PR #6](https://github.com/JiwanKoirala/pallijob/pull/6) | Merged at `c309483`. Its branding changes shipped in v1.0.1. |
+| [PR #7](https://github.com/JiwanKoirala/pallijob/pull/7) | v1.0.2 Google onboarding, Web startup, and SEO. Live Google onboarding verification was deferred. |
 
 ## Engineering results
 

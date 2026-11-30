@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 /// Centralized artwork for the PalliJob brand across Flutter surfaces.
 abstract final class PalliJobBrandAssets {
-  static const mark = 'assets/branding/pallijob_mark.png';
-  static const wordmark = 'assets/branding/pallijob_wordmark.png';
+  static const mark = 'assets/branding/pallijob_mark.webp';
+  static const wordmark = 'assets/branding/pallijob_wordmark.webp';
 }
 
 class PalliJobBrandMark extends StatelessWidget {
