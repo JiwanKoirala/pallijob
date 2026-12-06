@@ -4,6 +4,7 @@ import 'package:pallijob/theme/ocean_blue.dart';
 AppBar employerAppBar(
   BuildContext context,
   String title, {
+  String backTooltip = '뒤로',
   IconData? brandIcon,
   Widget? brand,
   List<Widget>? actions,
@@ -11,7 +12,7 @@ AppBar employerAppBar(
   automaticallyImplyLeading: false,
   leading: Navigator.canPop(context)
       ? IconButton(
-          tooltip: '뒤로',
+          tooltip: backTooltip,
           onPressed: () => Navigator.maybePop(context),
           icon: const BackButtonIcon(),
         )

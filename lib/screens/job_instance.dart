@@ -22,3 +22,24 @@ bool matchesRecordedEmployer(
       (!application.containsKey('employerId') ||
           application['employerId'] == employer);
 }
+
+/// Older listings have no lifecycle field and are active by default.
+bool isActiveJob(Map<String, dynamic> job) =>
+    (job['jobStatus'] ?? 'active') == 'active';
+
+/// Updates the same posting the user opened, even if its ID has been reused.
+Future<void> updateJobInstance(
+  String id,
+  Timestamp? createdAt,
+  Map<String, dynamic> fields,
+) async {
+  final firestore = FirebaseFirestore.instance;
+  final reference = firestore.collection('jobs').doc(id);
+  await firestore.runTransaction((transaction) async {
+    final snapshot = await transaction.get(reference);
+    if (!snapshot.exists || snapshot.data()?['createdAt'] != createdAt) {
+      throw FirebaseException(plugin: 'cloud_firestore', code: 'not-found');
+    }
+    transaction.update(reference, fields);
+  });
+}

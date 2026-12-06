@@ -35,6 +35,68 @@ void main() {
     expect(readEmployerDisplayName('가' * 100), '가' * 100);
   });
 
+  testWidgets(
+    'student referral requires consent and submits shared job fields',
+    (tester) async {
+      Map<String, dynamic>? saved;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PostJobScreen(
+            isReferral: true,
+            isEmployer: false,
+            createJob: (fields) async => saved = fields,
+          ),
+        ),
+      );
+      Future<void> enter(String label, String value) async {
+        final field = find.widgetWithText(TextFormField, label);
+        await tester.ensureVisible(field);
+        await tester.enterText(field, value);
+      }
+
+      await enter('Job title', 'Cafe assistant');
+      await enter('Description', 'Serve drinks');
+      await enter('Location', 'Seoul');
+      await enter('Requirements', 'Weekend availability');
+      final workType = find.byKey(const ValueKey('post-job-work-type'));
+      await tester.ensureVisible(workType);
+      await tester.tap(workType);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Part-time').last);
+      await tester.pumpAndSettle();
+      await enter('Hourly pay (KRW)', '12000');
+      await enter('Workplace', 'Campus Cafe');
+      await enter('Working hours', '10:00–14:00');
+      await enter('Vacancies', '2');
+      await enter('Employer contact', 'work@example.test');
+
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final submit = find.widgetWithText(FilledButton, 'Post referral');
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(saved, isNull);
+      expect(find.text('Confirm permission to continue.'), findsOneWidget);
+
+      final consent = find.byType(CheckboxListTile);
+      await tester.ensureVisible(consent);
+      await tester.pumpAndSettle();
+      await tester.tap(consent);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(saved, containsPair('employerContact', 'work@example.test'));
+      expect(saved, containsPair('workplaceName', 'Campus Cafe'));
+      expect(saved, containsPair('hourlyWage', 12000));
+      expect(saved, containsPair('vacancies', 2));
+      expect(saved, isNot(contains('employerId')));
+    },
+  );
+
   testWidgets('posting dashboard card opens the Korean posting form', (
     tester,
   ) async {

@@ -28,6 +28,16 @@ service cloud.firestore {
         && completeUserProfile(get(profilePath).data);
     }
 
+    function isActiveJob(job) {
+      return job.get('jobStatus', 'active') == 'active';
+    }
+
+    function applicationJobIsOpen(application) {
+      let path = /databases/$(database)/documents/jobs/$(application.jobId);
+      return isActiveJob(get(path).data)
+        && isActiveJob(getAfter(path).data);
+    }
+
     function matchesJobInstanceIfRecorded(application, job) {
       return !('jobCreatedAt' in application)
         || (application.jobCreatedAt is timestamp
@@ -506,85 +516,85 @@ service cloud.firestore {
           'student', 'employer'
         ];
 
-      // Only accounts registered as Employer can post jobs.
+      function validListing(data) {
+        return validRequiredProfileText(data.title)
+          && validRequiredProfileText(data.description)
+          && validRequiredProfileText(data.location)
+          && validRequiredProfileText(data.requirements)
+          && validWorkTypeIfProvided(data)
+          && validScheduleIfProvided(data)
+          && validHourlyWageIfProvided(data)
+          && validVisaRequirementsIfProvided(data);
+      }
+
+      function referralFields() {
+        return ['workplaceName', 'workingHours', 'vacancies', 'employerContact'];
+      }
+
+      function validReferral(data) {
+        return validCommunityText(data.workplaceName, '(?s).{1,120}')
+          && validCommunityText(data.workingHours, '(?s).{1,200}')
+          && data.vacancies is int && data.vacancies >= 1 && data.vacancies <= 10000
+          && validCommunityText(data.employerContact, '.{1,200}')
+          && data.permissionToShare == true
+          && data.hourlyWage is int;
+      }
+
+      function editableFields() {
+        return ['title', 'description', 'location', 'requirements', 'workType',
+          'schedule', 'hourlyWage', 'visaRequirements'];
+      }
+
+      function accountRole() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+      }
+
+      function canManageJob(job) {
+        return (accountRole() == 'employer'
+            && job.get('employerId', null) == request.auth.uid)
+          || (accountRole() == 'student'
+            && job.get('referralAuthorId', null) == request.auth.uid);
+      }
+
+      function validJobChange(old, next) {
+        let changed = next.diff(old).affectedKeys();
+        let isReferral = 'referralAuthorId' in old;
+        return (isActiveJob(old)
+            && changed.hasOnly(editableFields().concat(isReferral ? referralFields() : []))
+            && validListing(next)
+            && (!isReferral || validReferral(next)))
+          || (changed.hasOnly(['jobStatus'])
+            && ((isActiveJob(old) && next.jobStatus in ['filled', 'deleted'])
+              || (old.get('jobStatus', 'active') == 'filled'
+                && next.jobStatus == 'deleted')));
+      }
+
       allow create: if canUseProtectedFeatures()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
-        && request.resource.data.keys().hasAll([
-          'title',
-          'description',
-          'location',
-          'requirements',
-          'employerId',
-          'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'title',
-          'description',
-          'location',
-          'requirements',
-          'employerId',
-          'createdAt',
-          'workType',
-          'schedule',
-          'hourlyWage',
-          'visaRequirements',
-          'employerDisplayName'
-        ])
-        && validWorkTypeIfProvided(request.resource.data)
-        && validScheduleIfProvided(request.resource.data)
-        && validHourlyWageIfProvided(request.resource.data)
-        && validVisaRequirementsIfProvided(request.resource.data)
-        && (!('employerDisplayName' in request.resource.data)
-          || employerNameMatchesProfile(request.resource.data.employerDisplayName))
-        && request.resource.data.employerId ==
-           request.auth.uid
-        && request.resource.data.createdAt ==
-           request.time
-        && request.resource.data.title is string
-        && request.resource.data.title.size() > 0
-        && request.resource.data.description is string
-        && request.resource.data.description.size() > 0
-        && request.resource.data.location is string
-        && request.resource.data.location.size() > 0
-        && request.resource.data.requirements is string
-        && request.resource.data.requirements.size() > 0;
+        && request.resource.data.createdAt == request.time
+        && validListing(request.resource.data)
+        && (
+          (accountRole() == 'employer'
+            && request.resource.data.keys().hasOnly(editableFields().concat([
+              'employerId', 'createdAt', 'employerDisplayName'
+            ]))
+            && request.resource.data.employerId == request.auth.uid
+            && (!('employerDisplayName' in request.resource.data)
+              || employerNameMatchesProfile(request.resource.data.employerDisplayName)))
+          || (accountRole() == 'student'
+            && request.resource.data.keys().hasOnly(editableFields()
+              .concat(referralFields()).concat(['referralAuthorId', 'permissionToShare', 'createdAt']))
+            && request.resource.data.referralAuthorId == request.auth.uid
+            && validReferral(request.resource.data))
+        );
 
-      // Employers can update only their job's editable listing fields.
+      // Linking is an operator-only write. Client changes cannot set employerId,
+      // referralAuthorId, permissionToShare or createdAt.
       allow update: if canUseProtectedFeatures()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
-        && resource.data.employerId == request.auth.uid
-        && request.resource.data.employerId == resource.data.employerId
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'title',
-          'description',
-          'location',
-          'requirements',
-          'workType',
-          'schedule',
-          'hourlyWage',
-          'visaRequirements'
-        ])
-        && validWorkTypeIfProvided(request.resource.data)
-        && validScheduleIfProvided(request.resource.data)
-        && validHourlyWageIfProvided(request.resource.data)
-        && validVisaRequirementsIfProvided(request.resource.data)
-        && request.resource.data.title is string
-        && request.resource.data.title.size() > 0
-        && request.resource.data.description is string
-        && request.resource.data.description.size() > 0
-        && request.resource.data.location is string
-        && request.resource.data.location.size() > 0
-        && request.resource.data.requirements is string
-        && request.resource.data.requirements.size() > 0;
+        && canManageJob(resource.data)
+        && validJobChange(resource.data, request.resource.data);
 
-      // Employers can delete only their own job documents.
-      allow delete: if canUseProtectedFeatures()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
-        && resource.data.employerId == request.auth.uid;
+      // Keep job identity and employer ownership for existing applications and chat.
+      allow delete: if false;
     }
 
     match /applications/{applicationId} {
@@ -695,6 +705,7 @@ service cloud.firestore {
         && request.resource.data.jobId.size() > 0
         && request.resource.data.studentId == request.auth.uid
         && exists(/databases/$(database)/documents/jobs/$(request.resource.data.jobId))
+        && applicationJobIsOpen(request.resource.data)
         && request.resource.data.employerId is string
         && request.resource.data.employerId ==
            get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.employerId

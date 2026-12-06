@@ -536,6 +536,8 @@ void main() {
   });
 
   testWidgets('dashboard Messages card opens the chat inbox', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final pending = Completer<List<EmployerApplication>>();
     await tester.pumpWidget(
       MaterialApp(
@@ -545,9 +547,9 @@ void main() {
       ),
     );
 
-    final description = find.text('학생과 주고받은 메시지를 확인합니다');
-    await tester.ensureVisible(description);
-    await tester.tap(description);
+    final messages = find.text('메시지').hitTestable();
+    expect(messages, findsWidgets);
+    await tester.tap(messages.first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.bySemanticsLabel('대화 목록을 불러오는 중'), findsOneWidget);

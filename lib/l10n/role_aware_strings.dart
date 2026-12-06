@@ -9,6 +9,23 @@ class RoleAwareStrings {
     return isEmployer ? korean : english;
   }
 
+  String get studentReferral =>
+      text(english: 'Student Referral', korean: '학생 추천');
+
+  String get referJob => text(english: 'Refer a Job', korean: '채용 공고 추천');
+
+  String get manageReferrals =>
+      text(english: 'My Referrals', korean: '내 추천 공고');
+
+  String get workplace => text(english: 'Workplace', korean: '근무처');
+
+  String get workingHours => text(english: 'Working hours', korean: '근무 시간');
+
+  String get vacancies => text(english: 'Vacancies', korean: '모집 인원');
+
+  String get employerContact =>
+      text(english: 'Employer contact', korean: '고용주 연락처');
+
   String workType(String value) {
     if (!isEmployer) return value;
     return switch (value) {

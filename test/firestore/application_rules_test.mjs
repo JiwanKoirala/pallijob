@@ -162,6 +162,8 @@ try {
   const studentB = environment.authenticatedContext('student-b', { email_verified: true }).firestore();
   const studentNew = environment.authenticatedContext('student-new', { email_verified: true }).firestore();
   const studentAtomic = environment.authenticatedContext('student-atomic', { email_verified: true }).firestore();
+
+
   const signedOut = environment.unauthenticatedContext().firestore();
 
   const postsPath = 'communityPosts';
@@ -1775,7 +1777,8 @@ try {
     new Date('2026-11-01T00:00:00Z').getTime(),
   );
 
-  await assertSucceeds(deleteDoc(doc(employerA, 'jobs/job-a')));
+  await assertFails(deleteDoc(doc(employerA, 'jobs/job-a')));
+  await assertSucceeds(updateDoc(doc(employerA, 'jobs/job-a'), { jobStatus: 'deleted' }));
   assert.equal(
     (await assertSucceeds(getDoc(namedApplication))).data().verifiedEmployerId,
     'employer-a',
@@ -1944,7 +1947,10 @@ try {
     'application_accepted',
   );
 
-  await assertSucceeds(deleteDoc(typedJobWrite));
+  // Simulate an old listing removed out of band before its ID was reused.
+  await environment.withSecurityRulesDisabled(async (context) => {
+    await deleteDoc(doc(context.firestore(), typedJobWrite.path));
+  });
   await assertInactiveInstance(employerA, 'employer-a');
   const history = doc(employerA, 'applications', reuseApplicationId);
   async function assertVerifiedHistoryVisibility() {
@@ -2004,7 +2010,9 @@ try {
 
     await assertInactiveInstance(employer, employerId);
     await assertVerifiedHistoryVisibility();
-    await assertSucceeds(deleteDoc(replacement));
+    await environment.withSecurityRulesDisabled(async (context) => {
+      await deleteDoc(doc(context.firestore(), replacement.path));
+    });
   }
 
   // A fresh employer inbox can access multiple eligible threads independently.
@@ -2277,6 +2285,87 @@ try {
   for (const client of [employerA, employerB, studentA]) {
     await assertFails(getDocsFromServer(collection(client, 'applications/legacy-conflict/messages')));
   }
+  const referralPath = 'jobs/student-referral';
+  const referral = doc(studentA, referralPath);
+  const referralFields = {
+    referralAuthorId: 'student-a',
+    permissionToShare: true,
+    title: 'Cafe referral',
+    description: 'Prepare and serve drinks',
+    location: 'Seoul',
+    requirements: 'Weekend availability',
+    workplaceName: 'Cafe A',
+    workingHours: '10:00–14:00',
+    vacancies: 2,
+    employerContact: 'private@example.test',
+    hourlyWage: 12000,
+    workType: 'Part-time',
+    createdAt: serverTimestamp(),
+  };
+  await assertFails(setDoc(referral, { ...referralFields, permissionToShare: false }));
+  await assertFails(setDoc(referral, { ...referralFields, referralAuthorId: 'student-b' }));
+  await assertFails(setDoc(referral, { ...referralFields, employerId: 'employer-a' }));
+  await assertFails(setDoc(referral, { ...referralFields, vacancies: 0 }));
+  await assertSucceeds(setDoc(referral, referralFields));
+  assert.equal((await getDoc(doc(studentA, 'users/student-a'))).data().role, 'student');
+  assert.equal((await assertSucceeds(getDoc(doc(studentB, referralPath)))).data().employerContact,
+    'private@example.test');
+  await assertFails(getDoc(doc(environment.unauthenticatedContext().firestore(), referralPath)));
+  await assertFails(updateDoc(doc(employerA, referralPath), { title: 'Contact match confers no ownership' }));
+  await assertFails(updateDoc(doc(employerA, referralPath), { employerId: 'employer-a' }));
+  await assertFails(updateDoc(doc(studentB, referralPath), { jobStatus: 'deleted' }));
+  await assertFails(updateDoc(referral, { employerId: 'employer-a' }));
+  await assertFails(updateDoc(referral, { referralAuthorId: 'student-b' }));
+  await assertFails(deleteDoc(referral));
+  await assertSucceeds(updateDoc(referral, { vacancies: 3 }));
+
+  const referralCreatedAt = (await getDoc(referral)).data().createdAt;
+  function applyToReferral(db, studentId) {
+    return setDoc(doc(db, 'applications', 'student-referral_' + studentId), {
+      jobId: 'student-referral',
+      studentId,
+      employerId: 'employer-a',
+      verifiedEmployerId: 'employer-a',
+      jobCreatedAt: referralCreatedAt,
+      status: 'pending',
+      dateApplied: serverTimestamp(),
+    });
+  }
+  await assertFails(applyToReferral(studentB, 'student-b'));
+  await environment.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), referralPath), { employerId: 'employer-a' });
+  });
+
+  const employerReferral = doc(employerA, referralPath);
+  await assertFails(updateDoc(doc(employerB, referralPath), { jobStatus: 'filled' }));
+  await assertFails(updateDoc(employerReferral, { employerId: 'employer-b' }));
+  await assertSucceeds(updateDoc(employerReferral, { workingHours: '11:00–15:00' }));
+  await assertSucceeds(updateDoc(referral, { vacancies: 4 }));
+  await assertSucceeds(applyToReferral(studentB, 'student-b'));
+  const messagePath = 'applications/student-referral_student-b/messages/first';
+  await assertSucceeds(setDoc(doc(studentB, messagePath), {
+    senderId: 'student-b',
+    receiverId: 'employer-a',
+    content: 'Is the position still available?',
+    timestamp: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(employerReferral, { jobStatus: 'filled' }));
+  await assertFails(applyToReferral(studentNew, 'student-new'));
+  await assertFails(updateDoc(employerReferral, { jobStatus: 'active' }));
+  await assertSucceeds(updateDoc(employerReferral, { jobStatus: 'deleted' }));
+  await assertFails(deleteDoc(employerReferral));
+  await assertFails(applyToReferral(studentNew, 'student-new'));
+  await assertSucceeds(getDoc(doc(employerA, 'applications/student-referral_student-b')));
+  await assertSucceeds(getDoc(doc(employerA, messagePath)));
+  await assertSucceeds(getDoc(doc(studentB, messagePath)));
+  await assertFails(getDoc(doc(studentA, messagePath)));
+
+  const authorManaged = doc(studentA, 'jobs/author-managed-referral');
+  await assertSucceeds(setDoc(authorManaged, referralFields));
+  await assertSucceeds(updateDoc(authorManaged, { jobStatus: 'filled' }));
+  await assertSucceeds(updateDoc(authorManaged, { jobStatus: 'deleted' }));
+  console.log('PASS student referral consent, authorization, linking, application routing, and history after closure/deletion');
+
   console.log('PASS legacy parent access requires a trusted inbox snapshot and conflicting chat ownership is denied');
 
   console.log('PASS ambiguous legacy history denies reads, queries and writes');

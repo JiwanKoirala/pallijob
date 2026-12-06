@@ -69,6 +69,69 @@ void main() {
     ]);
   });
 
+  testWidgets(
+    'active referrals show contact details and closed jobs are hidden',
+    (tester) async {
+      const referral = StudentJobListing(
+        id: 'referral',
+        title: 'Campus Cafe',
+        description: 'Serve customers.',
+        location: 'Seoul',
+        requirements: 'Weekend availability.',
+        employerId: '',
+        createdAt: null,
+        isReferral: true,
+        workplaceName: 'Campus Cafe West',
+        workingHours: '10:00–14:00',
+        vacancies: 2,
+        employerContact: 'work@example.test',
+      );
+      const filled = StudentJobListing(
+        id: 'filled',
+        title: 'Closed listing',
+        description: '',
+        location: 'Seoul',
+        requirements: '',
+        employerId: 'employer',
+        createdAt: null,
+        jobStatus: 'filled',
+      );
+      const deleted = StudentJobListing(
+        id: 'deleted',
+        title: 'Deleted listing',
+        description: '',
+        location: 'Seoul',
+        requirements: '',
+        employerId: 'employer',
+        createdAt: null,
+        jobStatus: 'deleted',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StudentJobListingsScreen(
+            jobsStream: Stream.value(const [referral, job, filled, deleted]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 jobs found'), findsOneWidget);
+      expect(find.text('Student Referral'), findsOneWidget);
+      expect(find.text('Closed listing'), findsNothing);
+      expect(find.text('Deleted listing'), findsNothing);
+
+      await tester.tap(find.text('Campus Cafe'));
+      await tester.pumpAndSettle();
+      final contact = find.text('work@example.test');
+      await tester.ensureVisible(contact);
+      expect(contact.hitTestable(), findsOneWidget);
+      expect(
+        find.text('Contact the employer directly to apply.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('apply-for-job')), findsNothing);
+    },
+  );
+
   testWidgets('filters and matching preferences collapse independently', (
     tester,
   ) async {

@@ -217,10 +217,14 @@ void main() {
   testWidgets('Employer Dashboard My Profile opens the profile screen', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: EmployerDashboardScreen()));
 
-    await tester.ensureVisible(find.text('내 프로필'));
-    await tester.tap(find.text('내 프로필'));
+    final profile = find.text('내 프로필');
+    await tester.ensureVisible(profile);
+    await tester.pumpAndSettle();
+    await tester.tap(profile.hitTestable());
     await tester.pumpAndSettle();
 
     expect(find.text('프로필을 불러오지 못했습니다'), findsOneWidget);

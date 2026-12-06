@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/job_posting_terms.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
@@ -11,12 +12,16 @@ class JobPostingTermsFields extends StatelessWidget {
     required this.visas,
     required this.onVisaChanged,
     required this.enabled,
+    this.isEmployer = true,
+    this.wageRequired = false,
   });
 
   final TextEditingController wageController;
   final Set<String> visas;
   final void Function(String code, bool selected) onVisaChanged;
   final bool enabled;
+  final bool isEmployer;
+  final bool wageRequired;
 
   static int? parseWage(String text) {
     final value = text.trim();
@@ -26,6 +31,7 @@ class JobPostingTermsFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final text = RoleAwareStrings(isEmployer: isEmployer).text;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -35,19 +41,33 @@ class JobPostingTermsFields extends StatelessWidget {
           enabled: enabled,
           keyboardType: TextInputType.number,
           decoration: employerField(
-            '시급 (원)',
-            helper: '선택 입력',
+            text(english: 'Hourly pay (KRW)', korean: '시급 (원)'),
+            helper: wageRequired
+                ? null
+                : text(english: 'Optional', korean: '선택 입력'),
             icon: Icons.payments_outlined,
           ),
           validator: (value) {
-            if (value == null || value.trim().isEmpty) return null;
+            if (value == null || value.trim().isEmpty) {
+              return wageRequired
+                  ? text(
+                      english: 'Enter the hourly pay.',
+                      korean: '시급을 입력해 주세요.',
+                    )
+                  : null;
+            }
             return parseWage(value) == null
-                ? '시급은 1원부터 1,000,000원까지 정수로 입력해 주세요.'
+                ? text(
+                    english: 'Enter a whole number from 1 to 1,000,000 KRW.',
+                    korean: '시급은 1원부터 1,000,000원까지 정수로 입력해 주세요.',
+                  )
                 : null;
           },
         ),
         const SizedBox(height: 16),
-        const EmployerFormHeading('지원 가능 비자 유형'),
+        EmployerFormHeading(
+          text(english: 'Eligible visa types', korean: '지원 가능 비자 유형'),
+        ),
         const SizedBox(height: 4),
         Wrap(
           spacing: 8,
