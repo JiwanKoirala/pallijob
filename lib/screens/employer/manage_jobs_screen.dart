@@ -3,14 +3,22 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/employer/edit_job_screen.dart';
+import 'package:pallijob/screens/employer/post_job_screen.dart';
+import 'package:pallijob/screens/job_instance.dart';
 import 'package:pallijob/screens/student/student_job_listings_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'employer_presentation.dart';
 
 class ManageJobsScreen extends StatefulWidget {
-  const ManageJobsScreen({super.key, this.jobsStream, this.deleteJob});
+  const ManageJobsScreen({
+    super.key,
+    this.jobsStream,
+    this.deleteJob,
+    this.referralsOnly = false,
+  });
 
+  final bool referralsOnly;
   final Stream<List<StudentJobListing>>? jobsStream;
   final Future<void> Function(StudentJobListing job)? deleteJob;
 
@@ -19,11 +27,15 @@ class ManageJobsScreen extends StatefulWidget {
 }
 
 class _ManageJobsScreenState extends State<ManageJobsScreen> {
-  late final String? _employerId = widget.jobsStream == null
+  late final String? _userId = widget.jobsStream == null
       ? FirebaseAuth.instance.currentUser?.uid
       : null;
   late final Stream<List<StudentJobListing>>? _jobsStream = _createJobsStream();
-  final Set<String> _deletingJobIds = {};
+  final Map<String, String> _pendingStatuses = {};
+  RoleAwareStrings get _strings =>
+      RoleAwareStrings(isEmployer: !widget.referralsOnly);
+
+  String _text(String en, String ko) => _strings.text(english: en, korean: ko);
 
   Stream<List<StudentJobListing>>? _createJobsStream() {
     final suppliedStream = widget.jobsStream;
@@ -31,12 +43,15 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
       return suppliedStream.map(_sortByCreatedAt);
     }
 
-    final employerId = _employerId;
-    if (employerId == null) return null;
+    final userId = _userId;
+    if (userId == null) return null;
 
     return FirebaseFirestore.instance
         .collection('jobs')
-        .where('employerId', isEqualTo: employerId)
+        .where(
+          widget.referralsOnly ? 'referralAuthorId' : 'employerId',
+          isEqualTo: userId,
+        )
         .snapshots()
         .map(
           (snapshot) => _sortByCreatedAt(
@@ -48,7 +63,7 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
   }
 
   List<StudentJobListing> _sortByCreatedAt(List<StudentJobListing> jobs) {
-    final sortedJobs = List<StudentJobListing>.of(jobs);
+    final sortedJobs = jobs.where((job) => job.jobStatus != 'deleted').toList();
     sortedJobs.sort((first, second) {
       final firstDate = first.createdAt;
       final secondDate = second.createdAt;
@@ -63,12 +78,19 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: OceanBlue.background,
-      appBar: employerAppBar(context, '채용 공고 관리'),
+      appBar: employerAppBar(
+        context,
+        widget.referralsOnly ? _strings.manageReferrals : '채용 공고 관리',
+        backTooltip: _text('Back', '뒤로'),
+      ),
       body: _jobsStream == null
-          ? const _ManageJobsState(
+          ? _ManageJobsState(
               icon: Icons.lock_outline_rounded,
-              title: '로그인 후 공고를 확인할 수 있습니다',
-              message: '로그인하면 내가 등록한 채용 공고를 확인할 수 있습니다.',
+              title: _text('Sign in to view referrals', '로그인 후 공고를 확인할 수 있습니다'),
+              message: _text(
+                'Your referrals are available when you sign in.',
+                '로그인하면 내가 등록한 채용 공고를 확인할 수 있습니다.',
+              ),
             )
           : StreamBuilder<List<StudentJobListing>>(
               stream: _jobsStream,
@@ -76,24 +98,35 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
                 if (snapshot.hasError) {
                   return _ManageJobsState(
                     icon: Icons.cloud_off_outlined,
-                    title: '공고를 불러오지 못했습니다',
-                    message: _errorMessage(snapshot.error),
+                    title: _text('Could not load referrals', '공고를 불러오지 못했습니다'),
+                    message: widget.referralsOnly
+                        ? 'Please try again.'
+                        : _errorMessage(snapshot.error),
                   );
                 }
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const _ManageJobsState(
+                  return _ManageJobsState(
                     loading: true,
-                    title: '공고를 불러오는 중',
-                    message: '등록한 채용 공고를 불러오고 있습니다.',
+                    title: _text('Loading referrals', '공고를 불러오는 중'),
+                    message: _text(
+                      'Loading your job referrals.',
+                      '등록한 채용 공고를 불러오고 있습니다.',
+                    ),
                   );
                 }
 
                 final jobs = snapshot.data ?? const <StudentJobListing>[];
                 if (jobs.isEmpty) {
-                  return const _ManageJobsState(
+                  return _ManageJobsState(
                     icon: Icons.work_outline_rounded,
-                    title: '아직 등록한 공고가 없습니다',
-                    message: '새 채용 공고를 등록하면 여기에 표시됩니다.',
+                    title: _text(
+                      'You haven’t referred any jobs yet',
+                      '아직 등록한 공고가 없습니다',
+                    ),
+                    message: _text(
+                      'Jobs you refer will appear here.',
+                      '새 채용 공고를 등록하면 여기에 표시됩니다.',
+                    ),
                   );
                 }
 
@@ -121,7 +154,7 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
                               child: Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
-                                  '내 채용 공고',
+                                  _text('My Referrals', '내 채용 공고'),
                                   style: Theme.of(context)
                                       .textTheme
                                       .headlineSmall
@@ -146,16 +179,25 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
                                 MaterialPageRoute<void>(
                                   builder: (_) => StudentJobDetailsScreen(
                                     job: job,
-                                    isEmployerView: true,
+                                    watchUpdates: widget.jobsStream == null,
+                                    isEmployerView: !widget.referralsOnly,
                                   ),
                                 ),
                               ),
                               onEdit: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) => EditJobScreen(job: job),
+                                  builder: (_) => job.isReferral
+                                      ? PostJobScreen(
+                                          isReferral: true,
+                                          isEmployer: !widget.referralsOnly,
+                                          referral: job,
+                                        )
+                                      : EditJobScreen(job: job),
                                 ),
                               ),
-                              isDeleting: _deletingJobIds.contains(job.id),
+                              pendingStatus: _pendingStatuses[job.id],
+                              strings: _strings,
+                              onFill: () => _updateStatus(job, 'filled'),
                               onDelete: () => _confirmDeleteJob(job),
                             ),
                           ),
@@ -182,7 +224,7 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
   }
 
   Future<void> _confirmDeleteJob(StudentJobListing job) async {
-    if (_deletingJobIds.contains(job.id)) return;
+    if (_pendingStatuses.containsKey(job.id)) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -191,13 +233,18 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
         backgroundColor: OceanBlue.surface,
         surfaceTintColor: Colors.transparent,
         shape: OceanBlue.cardShape,
-        title: const Text('공고를 삭제하시겠습니까?'),
-        content: Text('"${job.title}" 공고를 삭제하시겠습니까? 삭제한 공고는 복구할 수 없습니다.'),
+        title: Text(_text('Delete this listing?', '공고를 삭제하시겠습니까?')),
+        content: Text(
+          _text(
+            'Delete “${job.title}”? This cannot be undone.',
+            '"${job.title}" 공고를 삭제하시겠습니까? 삭제한 공고는 복구할 수 없습니다.',
+          ),
+        ),
         actions: [
           TextButton(
             key: ValueKey('cancel-delete-job-${job.id}'),
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('취소'),
+            child: Text(_text('Cancel', '취소')),
           ),
           FilledButton(
             key: ValueKey('confirm-delete-job-${job.id}'),
@@ -206,86 +253,75 @@ class _ManageJobsScreenState extends State<ManageJobsScreen> {
               backgroundColor: const Color(0xFF9B2C2C),
               foregroundColor: OceanBlue.surface,
             ),
-            child: const Text('삭제'),
+            child: Text(_text('Delete', '삭제')),
           ),
         ],
       ),
     );
 
     if (confirmed != true || !mounted) return;
-    await _deleteJob(job);
+    await _updateStatus(job, 'deleted');
   }
 
-  Future<void> _deleteJob(StudentJobListing job) async {
-    if (_deletingJobIds.contains(job.id)) return;
-    setState(() => _deletingJobIds.add(job.id));
+  Future<void> _updateStatus(StudentJobListing job, String status) async {
+    if (_pendingStatuses.containsKey(job.id)) return;
+    setState(() => _pendingStatuses[job.id] = status);
 
     try {
       final injectedDelete = widget.deleteJob;
-      if (injectedDelete != null) {
+      if (status == 'deleted' && injectedDelete != null) {
         await injectedDelete(job);
       } else {
-        final auth = FirebaseAuth.instance;
-        final user = auth.currentUser;
-        if (user == null) {
-          _showDeleteMessage('공고 소유자 계정으로 로그인해 주세요.', isError: true);
-          return;
-        }
-
-        final profile = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .get();
-        if (!mounted) return;
-        if (!profile.exists || profile.data()?['role'] != 'employer') {
-          _showDeleteMessage('고용주 계정만 공고를 삭제할 수 있습니다.', isError: true);
-          return;
-        }
-
-        final jobReference = FirebaseFirestore.instance
-            .collection('jobs')
-            .doc(job.id);
-        final jobSnapshot = await jobReference.get();
-        if (!mounted) return;
-        if (!jobSnapshot.exists) {
-          _showDeleteMessage('이 채용 공고는 더 이상 존재하지 않습니다.', isError: true);
-          return;
-        }
-        if (jobSnapshot.data()?['employerId'] != user.uid ||
-            job.employerId != user.uid) {
-          _showDeleteMessage('내 계정으로 등록한 공고만 삭제할 수 있습니다.', isError: true);
-          return;
-        }
-        if (auth.currentUser?.uid != user.uid) {
-          _showDeleteMessage('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.', isError: true);
-          return;
-        }
-
-        await jobReference.delete();
+        await updateJobInstance(job.id, job.createdAtTimestamp, {
+          'jobStatus': status,
+        });
       }
 
       if (!mounted) return;
-      _showDeleteMessage('채용 공고가 삭제되었습니다.', isError: false);
+      _showDeleteMessage(
+        status == 'deleted'
+            ? _text('Listing deleted.', '채용 공고가 삭제되었습니다.')
+            : _text('Listing marked as filled.', '채용 공고가 마감되었습니다.'),
+        isError: false,
+      );
     } on FirebaseException catch (error) {
       if (!mounted) return;
-      _showDeleteMessage(_deleteErrorMessage(error), isError: true);
+      if (error.code == 'permission-denied') {
+        _showDeleteMessage(
+          status == 'deleted'
+              ? _text(
+                  'You don’t have permission to delete this listing.',
+                  '삭제 권한이 없습니다.',
+                )
+              : _text(
+                  'You don’t have permission to close this listing.',
+                  '공고를 마감할 권한이 없습니다.',
+                ),
+          isError: true,
+        );
+      } else {
+        _showStatusError(status);
+      }
     } catch (_) {
-      if (!mounted) return;
-      _showDeleteMessage('공고를 삭제하지 못했습니다. 다시 시도해 주세요.', isError: true);
+      if (mounted) _showStatusError(status);
     } finally {
-      if (mounted) setState(() => _deletingJobIds.remove(job.id));
+      if (mounted) setState(() => _pendingStatuses.remove(job.id));
     }
   }
 
-  String _deleteErrorMessage(FirebaseException error) {
-    return switch (error.code) {
-      'permission-denied' =>
-        '삭제 권한이 없습니다. 내 계정으로 등록한 공고인지, 공고 삭제 규칙이 배포되었는지 확인해 주세요.',
-      'not-found' => '이 채용 공고는 더 이상 존재하지 않습니다.',
-      'unavailable' || 'network-request-failed' =>
-        'Firebase에 연결할 수 없습니다. 네트워크를 확인한 후 다시 시도해 주세요.',
-      _ => '공고를 삭제하지 못했습니다. 다시 시도해 주세요.',
-    };
+  void _showStatusError(String status) {
+    _showDeleteMessage(
+      status == 'deleted'
+          ? _text(
+              'Could not delete the listing. Please try again.',
+              '공고를 삭제하지 못했습니다. 다시 시도해 주세요.',
+            )
+          : _text(
+              'Could not mark the listing as filled. Please try again.',
+              '공고를 마감하지 못했습니다. 다시 시도해 주세요.',
+            ),
+      isError: true,
+    );
   }
 
   void _showDeleteMessage(String message, {required bool isError}) {
@@ -306,14 +342,21 @@ class _EmployerJobCard extends StatelessWidget {
     required this.onTap,
     required this.onEdit,
     required this.onDelete,
-    required this.isDeleting,
+    required this.pendingStatus,
+    required this.onFill,
+    required this.strings,
   });
 
   final StudentJobListing job;
   final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
-  final bool isDeleting;
+  final String? pendingStatus;
+  bool get isUpdating => pendingStatus != null;
+  final VoidCallback onFill;
+  final RoleAwareStrings strings;
+
+  String _text(String en, String ko) => strings.text(english: en, korean: ko);
 
   @override
   Widget build(BuildContext context) {
@@ -339,12 +382,14 @@ class _EmployerJobCard extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  if (job.isReferral)
+                    Chip(label: Text(strings.studentReferral)),
+                  if (!job.isActive) Text(_text('Filled', '채용 마감')),
                   const SizedBox(height: 6),
                   Text(
                     job.workType == null
-                        ? '근무 형태 미지정'
-                        : const RoleAwareStrings(isEmployer: true)
-                              .workType(job.workType!),
+                        ? _text('Work type not specified', '근무 형태 미지정')
+                        : strings.workType(job.workType!),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: OceanBlue.muted,
                       fontWeight: FontWeight.w600,
@@ -353,9 +398,8 @@ class _EmployerJobCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     job.schedule == null
-                        ? '근무 일정 미지정'
-                        : const RoleAwareStrings(isEmployer: true)
-                              .schedule(job.schedule!),
+                        ? _text('Schedule not specified', '근무 일정 미지정')
+                        : strings.schedule(job.schedule!),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: OceanBlue.muted,
                       fontWeight: FontWeight.w600,
@@ -400,28 +444,39 @@ class _EmployerJobCard extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
-                OutlinedButton.icon(
-                  key: ValueKey('edit-job-${job.id}'),
-                  onPressed: isDeleting ? null : onEdit,
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('수정'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: OceanBlue.primary,
-                    side: const BorderSide(color: OceanBlue.border),
-                    minimumSize: const Size(0, 48),
+                if (job.isActive)
+                  OutlinedButton.icon(
+                    onPressed: isUpdating ? null : onFill,
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: Text(_text('Mark as filled', '채용 마감')),
                   ),
-                ),
+                if (job.isActive)
+                  OutlinedButton.icon(
+                    key: ValueKey('edit-job-${job.id}'),
+                    onPressed: isUpdating ? null : onEdit,
+                    icon: const Icon(Icons.edit_outlined),
+                    label: Text(_text('Edit', '수정')),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: OceanBlue.primary,
+                      side: const BorderSide(color: OceanBlue.border),
+                      minimumSize: const Size(0, 48),
+                    ),
+                  ),
                 TextButton.icon(
                   key: ValueKey('delete-job-${job.id}'),
-                  onPressed: isDeleting ? null : onDelete,
-                  icon: isDeleting
+                  onPressed: isUpdating ? null : onDelete,
+                  icon: pendingStatus == 'deleted'
                       ? const SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.delete_outline_rounded),
-                  label: Text(isDeleting ? '삭제 중…' : '삭제'),
+                  label: Text(
+                    pendingStatus == 'deleted'
+                        ? _text('Deleting…', '삭제 중…')
+                        : _text('Delete', '삭제'),
+                  ),
                   style: TextButton.styleFrom(
                     foregroundColor: Theme.of(context).colorScheme.error,
                     minimumSize: const Size(0, 48),

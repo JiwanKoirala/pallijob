@@ -1,3 +1,4 @@
+import 'package:pallijob/screens/job_instance.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -107,7 +108,7 @@ class FirestoreJobApplicationService implements JobApplicationService {
       }
 
       final job = await transaction.get(jobReference);
-      if (!job.exists) {
+      if (!job.exists || !isActiveJob(job.data()!)) {
         throw const JobApplicationException('This job is no longer available.');
       }
       final employerId = job.data()?['employerId'];

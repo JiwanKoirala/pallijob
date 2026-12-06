@@ -5,12 +5,24 @@ import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/student/student_job_matching.dart';
 import 'package:pallijob/screens/employer/job_posting_terms_fields.dart';
 import 'package:pallijob/screens/job_posting_terms.dart';
+import 'package:pallijob/screens/job_instance.dart';
+import 'package:pallijob/screens/student/student_job_listings_screen.dart';
 import 'package:pallijob/theme/ocean_blue.dart';
 
 import 'employer_presentation.dart';
 
 class PostJobScreen extends StatefulWidget {
-  const PostJobScreen({super.key, this.createJob});
+  const PostJobScreen({
+    super.key,
+    this.createJob,
+    this.isReferral = false,
+    this.isEmployer = true,
+    this.referral,
+  });
+
+  final bool isReferral;
+  final bool isEmployer;
+  final StudentJobListing? referral;
 
   final Future<void> Function(Map<String, dynamic> fields)? createJob;
 
@@ -20,15 +32,43 @@ class PostJobScreen extends StatefulWidget {
 
 class _PostJobScreenState extends State<PostJobScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _titleController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  final _locationController = TextEditingController();
-  final _requirementsController = TextEditingController();
+  RoleAwareStrings get _strings =>
+      RoleAwareStrings(isEmployer: widget.isEmployer);
+  String _text(String english, String korean) =>
+      _strings.text(english: english, korean: korean);
 
-  String? _selectedWorkType;
-  String? _selectedSchedule;
-  final _wageController = TextEditingController();
-  final _selectedVisas = <String>{};
+  late final _titleController = TextEditingController(
+    text: widget.referral?.title,
+  );
+  late final _descriptionController = TextEditingController(
+    text: widget.referral?.description,
+  );
+  late final _locationController = TextEditingController(
+    text: widget.referral?.location,
+  );
+  late final _requirementsController = TextEditingController(
+    text: widget.referral?.requirements,
+  );
+  late final _workplaceController = TextEditingController(
+    text: widget.referral?.workplaceName,
+  );
+  late final _hoursController = TextEditingController(
+    text: widget.referral?.workingHours,
+  );
+  late final _vacanciesController = TextEditingController(
+    text: widget.referral?.vacancies?.toString(),
+  );
+  late final _contactController = TextEditingController(
+    text: widget.referral?.employerContact,
+  );
+
+  late String? _selectedWorkType = widget.referral?.workType;
+  late String? _selectedSchedule = widget.referral?.schedule;
+  late final _wageController = TextEditingController(
+    text: widget.referral?.hourlyWage?.toString(),
+  );
+  late final _selectedVisas = {...?widget.referral?.visaRequirements};
+  late bool _hasPermission = widget.referral != null;
   bool _isLoading = false;
 
   @override
@@ -38,6 +78,10 @@ class _PostJobScreenState extends State<PostJobScreen> {
     _locationController.dispose();
     _requirementsController.dispose();
     _wageController.dispose();
+    _workplaceController.dispose();
+    _hoursController.dispose();
+    _vacanciesController.dispose();
+    _contactController.dispose();
     super.dispose();
   }
 
@@ -45,7 +89,11 @@ class _PostJobScreenState extends State<PostJobScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: OceanBlue.background,
-      appBar: employerAppBar(context, '채용 공고 등록'),
+      appBar: employerAppBar(
+        context,
+        widget.isReferral ? _strings.referJob : '채용 공고 등록',
+        backTooltip: _text('Back', '뒤로'),
+      ),
       body: SafeArea(
         top: false,
         child: LayoutBuilder(
@@ -67,42 +115,53 @@ class _PostJobScreenState extends State<PostJobScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const EmployerFormIntro(
-                          title: '채용 공고 작성',
-                          message: '학생에게 필요한 공고 정보를 입력해 주세요.',
+                        EmployerFormIntro(
+                          title: widget.referral != null
+                              ? _text('Edit referral', '추천 공고 수정')
+                              : widget.isReferral
+                              ? _strings.referJob
+                              : '채용 공고 작성',
+                          message: _text(
+                            'Enter the job details students need to apply.',
+                            '학생에게 필요한 공고 정보를 입력해 주세요.',
+                          ),
                           icon: Icons.work_outline_rounded,
                         ),
                         const SizedBox(height: 20),
-                        const EmployerFormHeading('공고 기본 정보'),
+                        EmployerFormHeading(
+                          _text('Job information', '공고 기본 정보'),
+                        ),
                         const SizedBox(height: 10),
                         _textField(
                           controller: _titleController,
-                          label: '공고 제목',
+                          label: _text('Job title', '공고 제목'),
                           icon: Icons.work_outline_rounded,
                         ),
                         const SizedBox(height: 16),
                         _textField(
                           controller: _descriptionController,
-                          label: '상세 설명',
+                          label: _text('Description', '상세 설명'),
                           icon: Icons.subject_rounded,
                           maxLines: 4,
                         ),
                         const SizedBox(height: 16),
                         _textField(
                           controller: _locationController,
-                          label: '근무 지역',
+                          label: _text('Location', '근무 지역'),
                           icon: Icons.location_on_outlined,
                           textCapitalization: TextCapitalization.words,
                         ),
                         const SizedBox(height: 16),
                         _textField(
                           controller: _requirementsController,
-                          label: '지원 요건',
+                          label: _text('Requirements', '지원 요건'),
                           icon: Icons.checklist_rounded,
                           maxLines: 4,
                         ),
                         const SizedBox(height: 22),
-                        const EmployerFormHeading('근무 조건'),
+                        EmployerFormHeading(
+                          _text('Working conditions', '근무 조건'),
+                        ),
                         const SizedBox(height: 10),
                         DropdownButtonFormField<String>(
                           key: const ValueKey('post-job-work-type'),
@@ -110,22 +169,20 @@ class _PostJobScreenState extends State<PostJobScreen> {
                           isExpanded: true,
                           itemHeight: null,
                           decoration: employerField(
-                            '근무 형태',
+                            _text('Work type', '근무 형태'),
                             icon: Icons.work_outline_rounded,
                           ),
                           items: jobWorkTypes
                               .map(
                                 (workType) => DropdownMenuItem<String>(
                                   value: workType,
-                                  child: Text(
-                                    const RoleAwareStrings(isEmployer: true)
-                                        .workType(workType),
-                                  ),
+                                  child: Text(_strings.workType(workType)),
                                 ),
                               )
                               .toList(growable: false),
-                          validator: (value) =>
-                              value == null ? '근무 형태를 선택해 주세요.' : null,
+                          validator: (value) => value == null
+                              ? _text('Select a work type.', '근무 형태를 선택해 주세요.')
+                              : null,
                           onChanged: _isLoading
                               ? null
                               : (value) =>
@@ -138,21 +195,18 @@ class _PostJobScreenState extends State<PostJobScreen> {
                           isExpanded: true,
                           itemHeight: null,
                           decoration: employerField(
-                            '근무 일정 (선택)',
+                            _text('Schedule (optional)', '근무 일정 (선택)'),
                             icon: Icons.calendar_today_outlined,
                           ),
                           items: [
-                            const DropdownMenuItem<String?>(
+                            DropdownMenuItem<String?>(
                               value: null,
-                              child: Text('선택 안 함'),
+                              child: Text(_text('None', '선택 안 함')),
                             ),
                             ...jobSchedules.map(
                               (schedule) => DropdownMenuItem<String?>(
                                 value: schedule,
-                                child: Text(
-                                  const RoleAwareStrings(isEmployer: true)
-                                      .schedule(schedule),
-                                ),
+                                child: Text(_strings.schedule(schedule)),
                               ),
                             ),
                           ],
@@ -164,6 +218,8 @@ class _PostJobScreenState extends State<PostJobScreen> {
                         const SizedBox(height: 16),
                         JobPostingTermsFields(
                           wageController: _wageController,
+                          isEmployer: widget.isEmployer,
+                          wageRequired: widget.isReferral,
                           visas: _selectedVisas,
                           enabled: !_isLoading,
                           onVisaChanged: (code, selected) => setState(() {
@@ -174,6 +230,77 @@ class _PostJobScreenState extends State<PostJobScreen> {
                             }
                           }),
                         ),
+                        if (widget.isReferral) ...[
+                          const SizedBox(height: 22),
+                          _textField(
+                            controller: _workplaceController,
+                            label: _strings.workplace,
+                            icon: Icons.storefront_outlined,
+                            maxLength: 120,
+                          ),
+                          const SizedBox(height: 16),
+                          _textField(
+                            controller: _hoursController,
+                            label: _strings.workingHours,
+                            icon: Icons.schedule_outlined,
+                            maxLength: 200,
+                          ),
+                          const SizedBox(height: 16),
+                          _textField(
+                            controller: _vacanciesController,
+                            label: _strings.vacancies,
+                            icon: Icons.people_outline,
+                            numeric: true,
+                          ),
+                          const SizedBox(height: 16),
+                          _textField(
+                            controller: _contactController,
+                            label: _strings.employerContact,
+                            icon: Icons.contact_phone_outlined,
+                            maxLength: 200,
+                            helper: _text(
+                              'Phone number or email address',
+                              '전화번호 또는 이메일 주소',
+                            ),
+                          ),
+                          FormField<bool>(
+                            initialValue: _hasPermission,
+                            validator: (value) => value == true
+                                ? null
+                                : _text(
+                                    'Confirm permission to continue.',
+                                    '공유 허가를 확인해 주세요.',
+                                  ),
+                            builder: (field) => CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              value: _hasPermission,
+                              onChanged: _isLoading
+                                  ? null
+                                  : (value) {
+                                      setState(
+                                        () => _hasPermission = value == true,
+                                      );
+                                      field.didChange(_hasPermission);
+                                    },
+                              title: Text(
+                                _text(
+                                  'I have the employer’s permission to share this job and contact information with signed-in PalliJob users.',
+                                  '고용주의 허가를 받아 이 공고와 연락처를 PalliJob 로그인 사용자에게 공유합니다.',
+                                ),
+                              ),
+                              subtitle: field.hasError
+                                  ? Text(
+                                      field.errorText!,
+                                      style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error,
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 24),
                         FilledButton(
                           onPressed: _isLoading ? null : _submit,
@@ -194,7 +321,13 @@ class _PostJobScreenState extends State<PostJobScreen> {
                                     color: OceanBlue.surface,
                                   ),
                                 )
-                              : const Text('공고 등록'),
+                              : Text(
+                                  widget.referral != null
+                                      ? _text('Save changes', '변경 사항 저장')
+                                      : widget.isReferral
+                                      ? _text('Post referral', '추천 공고 등록')
+                                      : '공고 등록',
+                                ),
                         ),
                       ],
                     ),
@@ -213,6 +346,9 @@ class _PostJobScreenState extends State<PostJobScreen> {
     required String label,
     required IconData icon,
     int maxLines = 1,
+    int? maxLength,
+    String? helper,
+    bool numeric = false,
     TextCapitalization textCapitalization = TextCapitalization.sentences,
   }) {
     return TextFormField(
@@ -220,14 +356,30 @@ class _PostJobScreenState extends State<PostJobScreen> {
       enabled: !_isLoading,
       textCapitalization: textCapitalization,
       maxLines: maxLines,
+      maxLength: maxLength,
+      keyboardType: numeric ? TextInputType.number : null,
       minLines: maxLines == 1 ? 1 : maxLines,
       validator: (value) {
         if (value == null || value.trim().isEmpty) {
-          return '$label은 필수 입력 항목입니다.';
+          return _text('$label is required.', '$label은 필수 입력 항목입니다.');
+        }
+        if (numeric) {
+          final count = int.tryParse(value.trim());
+          if (count == null || count < 1 || count > 10000) {
+            return _text(
+              'Enter a whole number from 1 to 10,000.',
+              '1부터 10,000까지의 정수를 입력해 주세요.',
+            );
+          }
         }
         return null;
       },
-      decoration: employerField(label, icon: icon, multiline: maxLines > 1),
+      decoration: employerField(
+        label,
+        icon: icon,
+        helper: helper,
+        multiline: maxLines > 1,
+      ),
     );
   }
 
@@ -247,17 +399,44 @@ class _PostJobScreenState extends State<PostJobScreen> {
       if (_selectedSchedule != null) 'schedule': _selectedSchedule,
       'hourlyWage': ?wage,
       if (visas.isNotEmpty) 'visaRequirements': visas,
+      if (widget.isReferral) ...{
+        'workplaceName': _workplaceController.text.trim(),
+        'workingHours': _hoursController.text.trim(),
+        'vacancies': int.parse(_vacanciesController.text.trim()),
+        'employerContact': _contactController.text.trim(),
+      },
     };
     setState(() => _isLoading = true);
     try {
       final createJob = widget.createJob;
-      if (createJob == null) {
+      final referral = widget.referral;
+      if (referral != null) {
+        await updateJobInstance(referral.id, referral.createdAtTimestamp, {
+          ...fields,
+          if (_selectedSchedule == null) 'schedule': FieldValue.delete(),
+          if (visas.isEmpty) 'visaRequirements': FieldValue.delete(),
+        });
+      } else if (createJob == null) {
         if (!await _createJob(fields)) return;
       } else {
         await createJob(fields);
       }
 
       if (!mounted) return;
+      if (widget.isReferral) {
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.of(context).pop();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              referral == null
+                  ? _text('Referral posted.', '추천 공고를 등록했습니다.')
+                  : _text('Referral updated.', '추천 공고를 수정했습니다.'),
+            ),
+          ),
+        );
+        return;
+      }
       _titleController.clear();
       _descriptionController.clear();
       _locationController.clear();
@@ -271,7 +450,14 @@ class _PostJobScreenState extends State<PostJobScreen> {
       _showMessage('채용 공고가 등록되었습니다.', isError: false);
     } on FirebaseException catch (error) {
       if (!mounted) return;
-      _showMessage(_firebaseErrorMessage(error));
+      _showMessage(
+        widget.isReferral
+            ? _text(
+                'Could not save the referral. Please try again.',
+                '추천 공고를 저장하지 못했습니다. 다시 시도해 주세요.',
+              )
+            : _firebaseErrorMessage(error),
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -281,8 +467,22 @@ class _PostJobScreenState extends State<PostJobScreen> {
     final auth = FirebaseAuth.instance;
     final user = auth.currentUser;
     if (user == null) {
-      _showMessage('고용주 계정으로 로그인해 주세요.');
+      _showMessage(
+        widget.isReferral
+            ? _text('Sign in to post a referral.', '추천 공고를 등록하려면 로그인해 주세요.')
+            : '고용주 계정으로 로그인해 주세요.',
+      );
       return false;
+    }
+
+    if (widget.isReferral) {
+      await FirebaseFirestore.instance.collection('jobs').add({
+        ...fields,
+        'referralAuthorId': user.uid,
+        'permissionToShare': _hasPermission,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      return true;
     }
 
     final profile = await FirebaseFirestore.instance

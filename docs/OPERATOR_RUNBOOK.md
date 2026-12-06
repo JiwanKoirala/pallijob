@@ -31,3 +31,12 @@ Record the incident and assign an owner in the team's restricted system. Preserv
 ## Usage and billing
 
 Review Firestore reads and writes, Auth signup and email traffic, and Hosting bandwidth. Confirm who receives Firebase and billing notices and who can investigate or intervene. Budget alerts notify the team and do not cap spend. Review unusual signup spikes and Community activity against normal usage. Preserve evidence and use existing account and Community controls under policy. Automated moderation, automated billing responses, and employer approval are proposals.
+
+## Link a student job referral to an employer
+
+A student referral starts with no linked account. Signed-in users see the shared contact details and apply directly. The referral author and linked employer can both manage the listing after linking. Existing account roles stay the same.
+
+1. Confirm the Firebase project and open the exact `jobs/{jobId}` document. Check that it has `referralAuthorId`, `permissionToShare: true`, and an active status. Older and newly posted active listings can omit `jobStatus`.
+2. Independently verify that the employer represents the workplace and has agreed to receive applications for the listing. Confirm the account UID in Firebase Authentication and check that it has a verified email and a complete `users/{uid}` profile with `role: employer`. Use independently established employer contact details for verification. Treat any contact details or UID supplied by the student as listing information.
+3. With authorized Firebase IAM access, set the listing's `employerId` to the verified account UID. Preserve the job ID, `createdAt`, and referral fields. Linking is a one-time assignment because subsequent applications and chats are bound to this UID. If an assignment is wrong after applications exist, close the listing and review the incident before creating a corrected listing.
+4. Verify that the listing appears in the employer's job management screen and that a student sees the in-app application flow. Closing or deleting in the app sets `jobStatus` to `filled` or `deleted` and blocks new applications. Keep the document and its ownership fields to preserve application and chat history.

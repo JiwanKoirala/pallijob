@@ -1,3 +1,6 @@
+import 'package:pallijob/l10n/role_aware_strings.dart';
+import 'package:pallijob/screens/employer/manage_jobs_screen.dart';
+import 'package:pallijob/screens/employer/post_job_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:pallijob/screens/auth/welcome_screen.dart';
 import 'package:pallijob/screens/auth/google_auth_service.dart';
@@ -146,6 +149,21 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                 onTap: _openListings,
               ),
               DashboardShortcut(
+                title: const RoleAwareStrings(isEmployer: false).referJob,
+                description: 'Share a job with the employer’s permission.',
+                icon: Icons.post_add_rounded,
+                onTap: () => _open(
+                  const PostJobScreen(isReferral: true, isEmployer: false),
+                ),
+              ),
+              DashboardShortcut(
+                title: const RoleAwareStrings(isEmployer: false)
+                    .manageReferrals,
+                description: 'Manage the jobs you’ve referred.',
+                icon: Icons.edit_note_rounded,
+                onTap: () => _open(const ManageJobsScreen(referralsOnly: true)),
+              ),
+              DashboardShortcut(
                 title: 'Learning Resources',
                 description: 'Get to know Korean workplace culture.',
                 icon: Icons.school_rounded,
@@ -206,7 +224,10 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                     child: StreamBuilder<List<StudentJobListing>>(
                       stream: _latestJobs,
                       builder: (context, snapshot) {
-                        final jobs = snapshot.data ?? const [];
+                        final jobs =
+                            (snapshot.data ?? const <StudentJobListing>[])
+                                .where((job) => job.isActive)
+                                .toList(growable: false);
                         return ListView(
                           padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 20),
                           children: [
@@ -274,7 +295,11 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                                   child: _LatestJobCard(
                                     job: job,
                                     onTap: () => _open(
-                                      StudentJobDetailsScreen(job: job),
+                                      StudentJobDetailsScreen(
+                                        job: job,
+                                        watchUpdates:
+                                            widget.latestJobsStream == null,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -538,6 +563,13 @@ class _LatestJobCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    if (job.isReferral)
+                      Chip(
+                        label: Text(
+                          const RoleAwareStrings(isEmployer: false)
+                              .studentReferral,
+                        ),
+                      ),
                     const SizedBox(height: 4),
                     DefaultTextStyle.merge(
                       style: textTheme.bodySmall?.copyWith(

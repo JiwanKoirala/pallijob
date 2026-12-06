@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, mapEquals;
 import 'package:pallijob/l10n/role_aware_strings.dart';
 import 'package:pallijob/screens/employer/employer_presentation.dart';
 import 'package:pallijob/screens/job_posting_terms.dart';
+import 'package:pallijob/screens/job_instance.dart';
 import 'package:pallijob/screens/student/cv/student_cv_screen.dart';
 import 'package:pallijob/screens/student/job_posting_terms_summary.dart';
 import 'package:pallijob/screens/student/job_application_service.dart';
@@ -115,7 +116,9 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
             );
           }
 
-          final jobs = snapshot.data ?? const <StudentJobListing>[];
+          final jobs = (snapshot.data ?? const <StudentJobListing>[])
+              .where((job) => job.isActive)
+              .toList(growable: false);
           if (jobs.isEmpty) {
             return const _ListingsState(
               icon: Icons.work_outline_rounded,
@@ -362,6 +365,7 @@ class _StudentJobListingsScreenState extends State<StudentJobListingsScreen> {
                           MaterialPageRoute<void>(
                             builder: (_) => StudentJobDetailsScreen(
                               job: job,
+                              watchUpdates: widget.jobsStream == null,
                               applicationService: widget.applicationService,
                             ),
                           ),
@@ -669,12 +673,39 @@ Stream<List<StudentJobListing>> watchStudentJobs({int? limit}) async* {
   final latestJobs = FirebaseFirestore.instance
       .collection('jobs')
       .orderBy('createdAt', descending: true);
-  final query = limit == null ? latestJobs : latestJobs.limit(limit);
-  yield* query.snapshots().map(
-    (snapshot) => snapshot.docs
-        .map(StudentJobListing.fromDocument)
-        .toList(growable: false),
-  );
+  if (limit == null) {
+    yield* latestJobs.snapshots().map(
+      (snapshot) => snapshot.docs
+          .where((job) => isActiveJob(job.data()))
+          .map(StudentJobListing.fromDocument)
+          .toList(growable: false),
+    );
+    return;
+  }
+
+  // Legacy documents have no jobStatus. Expand the preview window only
+  // when closed listings occupy slots in a full result.
+  var window = limit;
+  while (true) {
+    var expand = false;
+    await for (final snapshot
+        in latestJobs.limit(window).snapshots(includeMetadataChanges: true)) {
+      final active = snapshot.docs
+          .where((job) => isActiveJob(job.data()))
+          .take(limit)
+          .map(StudentJobListing.fromDocument)
+          .toList(growable: false);
+      if (active.length < limit &&
+          snapshot.docs.length == window &&
+          !snapshot.metadata.isFromCache) {
+        expand = true;
+        break;
+      }
+      yield active;
+    }
+    if (!expand) return;
+    window *= 2;
+  }
 }
 
 class StudentJobListing {
@@ -692,12 +723,18 @@ class StudentJobListing {
     this.schedule,
     this.hourlyWage,
     this.visaRequirements = const [],
+    this.isReferral = false,
+    this.jobStatus = 'active',
+    this.workplaceName,
+    this.workingHours,
+    this.vacancies,
+    this.employerContact,
   });
 
   factory StudentJobListing.fromDocument(
-    QueryDocumentSnapshot<Map<String, dynamic>> document,
+    DocumentSnapshot<Map<String, dynamic>> document,
   ) {
-    final data = document.data();
+    final data = document.data()!;
     final createdAt = data['createdAt'];
     final timestamp = createdAt is Timestamp ? createdAt : null;
 
@@ -707,7 +744,7 @@ class StudentJobListing {
       description: _readText(data, 'description'),
       location: _readText(data, 'location'),
       requirements: _readText(data, 'requirements'),
-      employerId: _readText(data, 'employerId'),
+      employerId: _readText(data, 'employerId', fallback: ''),
       employerDisplayName: readEmployerDisplayName(data['employerDisplayName']),
       createdAt: timestamp?.toDate(),
       createdAtTimestamp: timestamp,
@@ -715,6 +752,12 @@ class StudentJobListing {
       schedule: _readOptionalText(data, 'schedule'),
       hourlyWage: readJobHourlyWage(data['hourlyWage']),
       visaRequirements: readJobVisaRequirements(data['visaRequirements']),
+      isReferral: data['referralAuthorId'] is String,
+      jobStatus: _readText(data, 'jobStatus', fallback: 'active'),
+      workplaceName: _readOptionalText(data, 'workplaceName'),
+      workingHours: _readOptionalText(data, 'workingHours'),
+      vacancies: data['vacancies'] is int ? data['vacancies'] as int : null,
+      employerContact: _readOptionalText(data, 'employerContact'),
     );
   }
 
@@ -725,6 +768,15 @@ class StudentJobListing {
   final String requirements;
   final String employerId;
   final String? employerDisplayName;
+  final bool isReferral;
+  final String jobStatus;
+  final String? workplaceName;
+  final String? workingHours;
+  final int? vacancies;
+  final String? employerContact;
+
+  bool get isActive => jobStatus == 'active';
+  bool get isContactReferral => isReferral && employerId.isEmpty;
   final DateTime? createdAt;
   final Timestamp? createdAtTimestamp;
   final String? workType;
@@ -754,6 +806,7 @@ class StudentJobDetailsScreen extends StatefulWidget {
     super.key,
     required this.job,
     this.isEmployerView = false,
+    this.watchUpdates = false,
     this.applicationService = const FirestoreJobApplicationService(),
     this.visaGuidanceService = const FirestoreStudentVisaGuidanceService(),
     this.translationService = const PlatformJobTranslationService(),
@@ -761,6 +814,7 @@ class StudentJobDetailsScreen extends StatefulWidget {
 
   final StudentJobListing job;
   final bool isEmployerView;
+  final bool watchUpdates;
   final JobApplicationService applicationService;
   final StudentVisaGuidanceService visaGuidanceService;
   final JobTranslationService translationService;
@@ -771,6 +825,10 @@ class StudentJobDetailsScreen extends StatefulWidget {
 }
 
 class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
+  late final _jobUpdates = FirebaseFirestore.instance
+      .collection('jobs')
+      .doc(widget.job.id)
+      .snapshots();
   late Future<JobApplicationStatus> _applicationStatus;
   bool _isSubmitting = false;
   bool _showEnglish = false;
@@ -782,17 +840,63 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
   JobTranslationProgress _translationProgress =
       JobTranslationProgress.checkingModels;
 
+  bool get _usesApplications =>
+      !widget.isEmployerView &&
+      widget.job.isActive &&
+      !widget.job.isContactReferral;
+
   @override
   void initState() {
     super.initState();
-    _applicationStatus = widget.isEmployerView
-        ? Future.value(JobApplicationStatus.studentRoleRequired)
-        : widget.applicationService.getStatus(widget.job.id);
+    if (!widget.watchUpdates) {
+      _applicationStatus = _loadApplicationStatus();
+    }
   }
+
+  Future<JobApplicationStatus> _loadApplicationStatus() => _usesApplications
+      ? widget.applicationService.getStatus(widget.job.id)
+      : Future.value(JobApplicationStatus.studentRoleRequired);
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isEmployerView) return _buildDetails(context);
+    if (widget.watchUpdates) {
+      return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: _jobUpdates,
+        builder: (context, snapshot) {
+          final document = snapshot.data;
+          if (snapshot.hasError ||
+              (document != null &&
+                  (!document.exists ||
+                      document.data()?['createdAt'] !=
+                          widget.job.createdAtTimestamp))) {
+            final strings = RoleAwareStrings(isEmployer: widget.isEmployerView);
+            return Scaffold(
+              appBar: _jobAppBar(
+                strings.text(english: 'Job Details', korean: '공고 상세 정보'),
+              ),
+              body: Center(
+                child: Text(
+                  strings.text(
+                    english: 'This listing is unavailable.',
+                    korean: '공고를 확인할 수 없습니다.',
+                  ),
+                ),
+              ),
+            );
+          }
+          return StudentJobDetailsScreen(
+            job: document == null
+                ? widget.job
+                : StudentJobListing.fromDocument(document),
+            isEmployerView: widget.isEmployerView,
+            applicationService: widget.applicationService,
+            visaGuidanceService: widget.visaGuidanceService,
+            translationService: widget.translationService,
+          );
+        },
+      );
+    }
+    if (!_usesApplications) return _buildDetails(context);
 
     return FutureBuilder<JobApplicationStatus>(
       future: _applicationStatus,
@@ -887,6 +991,8 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
                                   ),
                                 ],
                               ),
+                              if (widget.job.isReferral)
+                                Chip(label: Text(strings.studentReferral)),
                               if (widget.job.hourlyWage case final wage?) ...[
                                 const SizedBox(height: 12),
                                 JobHourlyPay(
@@ -1028,6 +1134,44 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
                         content: _formatDate(widget.job.createdAt, strings),
                       ),
                       const SizedBox(height: 24),
+                      if (widget.job.workplaceName case final workplace?)
+                        _JobDetailSection(
+                          title: strings.workplace,
+                          content: workplace,
+                        ),
+                      if (widget.job.workingHours case final hours?)
+                        _JobDetailSection(
+                          title: strings.workingHours,
+                          content: hours,
+                        ),
+                      if (widget.job.vacancies case final vacancies?)
+                        _JobDetailSection(
+                          title: strings.vacancies,
+                          content: '$vacancies',
+                        ),
+                      if (widget.job.isActive &&
+                          widget.job.isContactReferral &&
+                          widget.job.employerContact != null) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          strings.text(
+                            english: 'Contact the employer directly to apply.',
+                            korean: '지원하려면 고용주에게 직접 연락하세요.',
+                          ),
+                        ),
+                        SelectableText(
+                          widget.job.employerContact!,
+                          semanticsLabel:
+                              '${strings.employerContact} ${widget.job.employerContact}',
+                        ),
+                      ],
+                      if (!widget.job.isActive)
+                        Text(
+                          strings.text(
+                            english: 'This listing is closed.',
+                            korean: '마감된 공고입니다.',
+                          ),
+                        ),
                       if (!widget.isEmployerView)
                         OutlinedButton.icon(
                           key: const ValueKey('check-visa-eligibility'),
@@ -1266,10 +1410,11 @@ class _StudentJobDetailsScreenState extends State<StudentJobDetailsScreen> {
       _translationError = null;
       _translationProgress = JobTranslationProgress.checkingModels;
     }
-    if (changedJob) {
-      _applicationStatus = widget.isEmployerView
-          ? Future.value(JobApplicationStatus.studentRoleRequired)
-          : widget.applicationService.getStatus(widget.job.id);
+    if (changedJob ||
+        oldWidget.isEmployerView != widget.isEmployerView ||
+        oldWidget.job.isContactReferral != widget.job.isContactReferral ||
+        oldWidget.job.isActive != widget.job.isActive) {
+      _applicationStatus = _loadApplicationStatus();
     }
   }
 
@@ -1592,6 +1737,12 @@ class _JobCard extends StatelessWidget {
                   style: textTheme.titleSmall?.copyWith(color: OceanBlue.ink),
                 ),
               ],
+              if (job.isReferral)
+                Chip(
+                  label: Text(
+                    const RoleAwareStrings(isEmployer: false).studentReferral,
+                  ),
+                ),
               const SizedBox(height: 8),
               DefaultTextStyle(
                 style: textTheme.bodySmall!.copyWith(color: OceanBlue.muted),
